@@ -300,4 +300,94 @@ export class GlobalService {
       }
     });
   }
+
+  /**
+   * Universal Single Source of Truth Hierarchy Sorter
+   * Sorts arrays of rows by: Category (Tier 1) -> Item (Tier 2) -> Subitem (Tier 3)
+   * Uses native Unicode ICU Devnagari collation ('hi') for pure Hindi alphabetical sorting.
+   */
+  sortByHierarchy<T = any>(
+    data: T[],
+    options?: {
+      locale?: string;
+      categoryKey?: string | ((row: any) => string);
+      itemKey?: string | ((row: any) => string);
+      subitemKey?: string | ((row: any) => string);
+      lang?: 'hin' | 'eng';
+    }
+  ): T[] {
+    if (!data || !Array.isArray(data) || data.length === 0) return data || [];
+
+    const locale = options?.locale || 'hi';
+    const lang = options?.lang || 'hin';
+
+    const extractCategory = (row: any): string => {
+      if (!row) return '';
+      if (typeof options?.categoryKey === 'function') return options.categoryKey(row) || '';
+      if (typeof options?.categoryKey === 'string' && row[options.categoryKey] != null) return String(row[options.categoryKey]);
+
+      // Direct property checks
+      if (lang === 'eng' && (row.category_eng || row.category_name_eng || row.categories_eng)) return row.category_eng || row.category_name_eng || row.categories_eng;
+      if (row.category_hin) return row.category_hin;
+      if (row.categories_hin) return row.categories_hin;
+      if (row.category_eng) return row.category_eng;
+      if (row.categories_eng) return row.categories_eng;
+      if (row.category_name) return row.category_name;
+      if (row.category) return typeof row.category === 'string' ? row.category : (row.category.category_hin || row.category.category_eng || '');
+
+      // Complex / Bachat array structure checks (arr_scategories or arr_icategories)
+      const catList = (row.arr_scategories && row.arr_scategories.length > 0)
+        ? row.arr_scategories
+        : row.arr_icategories;
+
+      if (catList) {
+        let parsed = catList;
+        if (typeof catList === 'string') {
+          try { parsed = JSON.parse(catList); } catch (_) { parsed = []; }
+        }
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((c: any) => (lang === 'eng' ? c.category_eng : (c.category_hin || c.category_eng || c))).filter(Boolean).join(', ');
+        }
+      }
+
+      return 'सामान्य';
+    };
+
+    const extractItem = (row: any): string => {
+      if (!row) return '';
+      if (typeof options?.itemKey === 'function') return options.itemKey(row) || '';
+      if (typeof options?.itemKey === 'string' && row[options.itemKey] != null) return String(row[options.itemKey]);
+
+      if (lang === 'eng' && (row.item_eng || row.item_name_eng)) return row.item_eng || row.item_name_eng;
+      return row.item_hin || row.item_name || row.item_eng || row.item || '';
+    };
+
+    const extractSubitem = (row: any): string => {
+      if (!row) return '';
+      if (typeof options?.subitemKey === 'function') return options.subitemKey(row) || '';
+      if (typeof options?.subitemKey === 'string' && row[options.subitemKey] != null) return String(row[options.subitemKey]);
+
+      if (lang === 'eng' && (row.subitem_eng || row.subitem_name_eng)) return row.subitem_eng || row.subitem_name_eng;
+      return row.subitem_hin || row.subitem_name || row.subitem_eng || row.subitem || '';
+    };
+
+    return data.sort((a: any, b: any) => {
+      // Tier 1: Category Name
+      const catA = extractCategory(a);
+      const catB = extractCategory(b);
+      const catCmp = catA.localeCompare(catB, locale);
+      if (catCmp !== 0) return catCmp;
+
+      // Tier 2: Item Name
+      const itemA = extractItem(a);
+      const itemB = extractItem(b);
+      const itemCmp = itemA.localeCompare(itemB, locale);
+      if (itemCmp !== 0) return itemCmp;
+
+      // Tier 3: Subitem Name
+      const subA = extractSubitem(a);
+      const subB = extractSubitem(b);
+      return subA.localeCompare(subB, locale);
+    });
+  }
 }

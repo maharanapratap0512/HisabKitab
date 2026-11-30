@@ -1270,6 +1270,11 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
 
         for (let group of this.groupedReportDataMm) {
           group.reports.sort((a: any, b: any) => (a.mm_hin || '').localeCompare(b.mm_hin || '', 'hi'));
+          for (let r of group.reports) {
+            if (r.itemsSummary && r.itemsSummary.length > 0) {
+              this.gs.sortByHierarchy(r.itemsSummary);
+            }
+          }
         }
 
         if (this.reportDataMm.length === 0) {
@@ -1468,6 +1473,11 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
             r.overview.total_aawak !== 0 || r.overview.total_jawak !== 0 || r.overview.current_bachat !== 0 || r.overview.past_bachat !== 0
           );
           if (validReports.length > 0) {
+            for (let r of validReports) {
+              if (r.itemsSummary && r.itemsSummary.length > 0) {
+                this.gs.sortByHierarchy(r.itemsSummary);
+              }
+            }
             allStateGroups.push({
               stateObj: stateObj,
               reports: validReports
@@ -2028,6 +2038,11 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
             let nameB = (b.pbk_hin || '') + (b.roll_no ? ' ' + b.roll_no : '');
             return nameA.localeCompare(nameB, 'hi');
           });
+          for (let r of group.reports) {
+            if (r.itemsSummary && r.itemsSummary.length > 0) {
+              this.gs.sortByHierarchy(r.itemsSummary);
+            }
+          }
         }
 
         if (this.reportDataPbk.length === 0) {
@@ -2225,6 +2240,11 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
             r.overview.total_aawak !== 0 || r.overview.total_jawak !== 0 || r.overview.current_bachat !== 0 || r.overview.past_bachat !== 0
           );
           if (validReports.length > 0) {
+            for (let r of validReports) {
+              if (r.itemsSummary && r.itemsSummary.length > 0) {
+                this.gs.sortByHierarchy(r.itemsSummary);
+              }
+            }
             allStateGroups.push({
               stateObj: stateObj,
               reports: validReports

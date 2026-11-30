@@ -124,6 +124,7 @@ export class ReportStoreStockComponent implements OnInit, OnDestroy {
               }
             }
           }
+          this.reportData = this.gs.sortByHierarchy(this.reportData);
           this.isLoader = false;
         }
       }, (err: any) => {
@@ -151,20 +152,21 @@ export class ReportStoreStockComponent implements OnInit, OnDestroy {
 
     console.log(doc.getFontList());
 
+    let sortedData = this.gs.sortByHierarchy([...this.reportData], { lang: 'eng', locale: 'en' });
     let data: any = [];
-    for (let i in this.reportData) {
+    for (let i in sortedData) {
       let row: any = {
-        sr_no: i,
-        dept_code: this.reportData[i].dept_code,
-        categories_eng: this.reportData[i].categories_eng,
-        item_eng: this.reportData[i].item_eng,
-        subitem_eng: this.reportData[i].subitem_eng,
-        unit_short: this.reportData[i].unit_short,
+        sr_no: Number(i) + 1,
+        dept_code: sortedData[i].dept_code,
+        categories_eng: sortedData[i].categories_eng,
+        item_eng: sortedData[i].item_eng,
+        subitem_eng: sortedData[i].subitem_eng,
+        unit_short: sortedData[i].unit_short,
       };
       for (let mm of this.selectedMms) {
-        row['mm_' + mm._id] = this.reportData[i]['mm_' + mm._id];
+        row['mm_' + mm._id] = sortedData[i]['mm_' + mm._id];
       }
-      row['total'] = this.reportData[i].Stock;
+      row['total'] = sortedData[i].Stock;
       data.push(row)
     }
     let columns = [
@@ -211,20 +213,21 @@ export class ReportStoreStockComponent implements OnInit, OnDestroy {
   }
 
   exportToExcelEng() {
+    let sortedData = this.gs.sortByHierarchy([...this.reportData], { lang: 'eng', locale: 'en' });
     let data: any = []
-    for (let i in this.reportData) {
+    for (let i in sortedData) {
       let row: any = {
         // sr_no: i,
-        Department: this.reportData[i].dept_eng,
-        Category: this.reportData[i].categories_eng,
-        Item: this.reportData[i].item_eng,
-        Subitem: this.reportData[i].subitem_eng,
-        Unit: this.reportData[i].unit_short,
+        Department: sortedData[i].dept_eng,
+        Category: sortedData[i].categories_eng,
+        Item: sortedData[i].item_eng,
+        Subitem: sortedData[i].subitem_eng,
+        Unit: sortedData[i].unit_short,
       };
       for (let mm of this.selectedMms) {
-        row[mm.mm_eng || mm.mm_hin] = this.reportData[i]['mm_' + mm._id];
+        row[mm.mm_eng || mm.mm_hin] = sortedData[i]['mm_' + mm._id];
       }
-      row['Total Qty'] = this.reportData[i].Stock;
+      row['Total Qty'] = sortedData[i].Stock;
       data.push(row)
     }
     this.excelExportService.exportStyledExcel(data, this.auth.webUser.dept_eng + "_" + this.reportHeading, (this.auth.webUser.dept_eng || '') + " - " + this.reportHeading);

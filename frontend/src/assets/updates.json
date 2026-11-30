@@ -2,10 +2,18 @@
     {
         "version": "41.2",
         "date": "28-11-2026",
-        "summary": "Full Filtered PBK Excel Export, Item Ledger Formula Support & Nimitt Column Fix",
-        "summary_hin": "पीबीके संपूर्ण एक्सेल एक्सपोर्ट, आइटम लेजर में फ़ॉर्मूला समर्थन व निमित्त सुधार",
+        "summary": "Filtered PBK Export, Item Ledger Formulas & Smart Category Hierarchy Sorting",
+        "summary_hin": "पीबीके संपूर्ण एक्सपोर्ट, लेजर फ़ॉर्मूला समर्थन व शुद्ध श्रेणी-वस्तु सॉर्टिंग",
         "isNew": true,
         "items": [
+            {
+                "type": "improved",
+                "module": "बचत, लेजर व स्टोर स्टॉक रिपोर्ट",
+                "title": "Smart Category & Item Alphabetical Sorting",
+                "title_hin": "श्रेणी एवं वस्तु अनुसार शुद्ध वर्णानुक्रम सॉर्टिंग",
+                "desc": "Bachat reports, MM Ledger reports, and Store Stock reports now automatically organize rows in pure alphabetical order by Category, Item, and Subitem across both screen views and Excel exports.",
+                "desc_hin": "बचत, मि.म. लेजर तथा स्टोर स्टॉक रिपोर्ट्स में स्क्रीन तालिका एवं एक्सेल एक्सपोर्ट दोनों जगह सभी पंक्तियाँ श्रेणी (Category), वस्तु (Item) एवं उप-वस्तु (Subitem) के शुद्ध वर्णानुक्रम में व्यवस्थित दिखेंगी।"
+            },
             {
                 "type": "improved",
                 "module": "पीबीके डायरेक्टरी",

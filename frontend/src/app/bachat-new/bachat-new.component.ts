@@ -580,8 +580,7 @@ export class BachatNewComponent implements OnInit, OnDestroy {
           for (let i in this.bachatAll) {
             this.bachatAll[i].showTooltip = {};
           }
-          this.bachatData = this.bachatAll;
-          // this.onHeaderFilterChange();
+          this.applyClientSideFilter();
           this.isLoader = false;
         }
         this.isLoader = false;
@@ -621,7 +620,7 @@ export class BachatNewComponent implements OnInit, OnDestroy {
       filtered = filtered.filter(row => this.filterBody.item_id.includes(row.item_id));
     }
 
-    this.bachatData = filtered;
+    this.bachatData = this.gs.sortByHierarchy(filtered);
     this.total_count = this.bachatData.length;
   }
 
