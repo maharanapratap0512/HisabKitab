@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const path = require('path');
 const app = express();
 const bodyParser = require('body-parser');
@@ -8,7 +9,7 @@ app.use(bodyParser.json({ limit: '500mb' }));
 // Cors
 app.use((req, res, next) => {
     res.header('Access-Control-Allow-Origin', '*');
-    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-with, Content-Type, Accept, Authorization');
+    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-with, Content-Type, Accept, Authorization, X-VLM-Provider, X-VLM-Api-Key, X-VLM-Model, X-VLM-Mode, X-VLM-Endpoint, x-project-token, x-project-slug, x-master-token, x-unmask-token, x-unmask-tokens, x-hk-dept-id');
     if (req.method === 'OPTIONS') {
         res.header('Access-Control-Allow-Methods', 'PUT, POST, PATCH, DELETE, GET');
         return res.status(200).json({});
@@ -66,7 +67,7 @@ const variantRoutes = require('./api/routes/variant.routes');
 const integrityCheckupRoutes = require('./api/routes/integrity-checkup.routes');
 const itemRateRoutes = require('./api/routes/item-rate.routes');
 const universalReportRoutes = require('./api/routes/universal_report.routes');
-const { sutramEngine } = require('./api/database/db.model');
+const { sutramEngine, dbmodal } = require('./api/database/db.model');
 
 
 // // Routes - Binding
@@ -119,9 +120,74 @@ app.use('/api/universal-report', universalReportRoutes);
 
 const { sutramExcel } = require('./api/database/sutram-excel-init');
 
+// Verify HMAC unmask tokens for standalone Excel/Engine requests (even when project auth is off)
+async function attachUnmaskTokensMiddleware(req, res, next) {
+    try {
+        const rawHeader = req.headers['x-unmask-tokens'] || req.headers['x-unmask-token'];
+        if (!rawHeader) return next();
+
+        const hexKey = await sutramEngine.getMeta('sutram_router_hmac_secret');
+        if (!hexKey || !/^[0-9a-f]{64}$/i.test(String(hexKey))) return next();
+        const keyBuf = Buffer.from(String(hexKey), 'hex');
+
+        // Extract table name from routes like /data/:table, /ref-data/:table, /import/:table, /update/:table
+        const segs = (req.path || '').split('/').filter(Boolean);
+        const targetTable = ['data', 'ref-data', 'import', 'update'].includes(segs[0]) ? segs[1] : null;
+
+        if (!req.unmaskedCols) req.unmaskedCols = new Set();
+        const tokens = String(rawHeader).split(',').map(s => s.trim()).filter(Boolean);
+        for (const token of tokens) {
+            const dotIdx = token.indexOf('.');
+            if (dotIdx <= 0) continue;
+            const body = token.slice(0, dotIdx);
+            const sig = token.slice(dotIdx + 1);
+            if (!body || !sig) continue;
+            const expectedSig = crypto.createHmac('sha256', keyBuf).update(body).digest('base64url');
+            const sigBuf = Buffer.from(sig, 'utf8');
+            const expBuf = Buffer.from(expectedSig, 'utf8');
+            if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) continue;
+
+            const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+            if (!payload || payload.kind !== 'unmask' || !payload.column) continue;
+            if (payload.exp && Date.now() > Number(payload.exp)) continue;
+            if (targetTable && payload.table && payload.table !== '*' && payload.table !== targetTable) continue;
+
+            req.unmaskedCols.add(payload.column);
+        }
+    } catch {}
+    next();
+}
+
+app.use('/api/_sutram/schema', (req, res, next) => {
+    const p = (req.path || '').toLowerCase();
+    if (
+        (req.method === 'POST' && p === '/create-table') ||
+        ((req.method === 'PUT' || req.method === 'DELETE') && p.startsWith('/tables/'))
+    ) {
+        return res.status(403).json({
+            success: false,
+            error: 'Table creation/structural editing is disabled in HisabKitab.'
+        });
+    }
+    next();
+});
+
 app.use('/api/sutram', sutramEngine.router());
-app.use('/api/sutram/excel', sutramExcel.router());
-app.use('/_sutram/excel', sutramExcel.router());
+app.use('/api/sutram/excel', attachUnmaskTokensMiddleware, sutramExcel.router());
+app.use('/_sutram/excel', attachUnmaskTokensMiddleware, sutramExcel.router());
+app.use('/api', sutramEngine.router());
+
+try {
+    const { SutramVision, VisionRouter } = require('sutramvision');
+    const sutramVision = new SutramVision({});
+    app.use('/_sutram/vision', (req, res, next) => {
+        req.sutramEngine = sutramEngine;
+        req.projectDb = dbmodal.db;
+        next();
+    }, VisionRouter.create(sutramVision));
+} catch (visionErr) {
+    console.warn('[HisabKitab] SutramVision optional init notice:', visionErr.message);
+}
 
 
 // app.use((req, res, next) => {

@@ -634,41 +634,102 @@ class Functions extends DBContex {
    }
 
    ExcelDateToJSDate = (intDate) => {
-      return new Date((Math.floor(intDate - 25569) * 86400) * 1000);
+      if (typeof intDate !== 'number' || !isFinite(intDate) || intDate <= 0) return;
+      const d = new Date((Math.floor(intDate - 25569) * 86400) * 1000);
+      return !isNaN(d.getTime()) ? d : undefined;
    }
 
    ExcelDateToUnixSDate = (intDate) => {
+      if (typeof intDate !== 'number' || !isFinite(intDate) || intDate <= 0) return;
       return Math.floor(intDate - 25569) * 86400;
    }
 
    StringToDate = (stringDate) => {
-      let datearr = stringDate.split(/[./-]+/);
-      if (datearr && datearr.length == 3) {
+      if (stringDate === null || stringDate === undefined) return;
+      if (stringDate instanceof Date) {
+         return !isNaN(stringDate.getTime()) ? stringDate : undefined;
+      }
+      let str = String(stringDate).trim();
+      if (!str) return;
 
-         if (datearr[0].length == 4) {
-            return new Date(datearr[0] + '-' + datearr[1].padStart(2, "0") + '-' + datearr[2].padStart(2, "0"));
+      // Handle ISO datetime strings directly (e.g. 1990-08-15T00:00:00.000Z)
+      if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+         const iso = new Date(str);
+         return !isNaN(iso.getTime()) ? iso : undefined;
+      }
+
+      // Strip optional trailing time portion (e.g. "15-08-1990 00:00:00") and edge separators
+      str = str.replace(/\s+\d{1,2}:\d{2}(:\d{2})?(\s*[ap]m)?$/i, '').replace(/^[./,\s-]+|[./,\s-]+$/g, '');
+      if (!str) return;
+
+      const datearr = str.split(/[./,\s-]+/).filter(Boolean);
+      if (!datearr || datearr.length !== 3) return;
+
+      const monthMap = {
+         jan: '01', january: '01',
+         feb: '02', february: '02',
+         mar: '03', march: '03',
+         apr: '04', april: '04',
+         may: '05',
+         jun: '06', june: '06',
+         jul: '07', july: '07',
+         aug: '08', august: '08',
+         sep: '09', sept: '09', september: '09',
+         oct: '10', october: '10',
+         nov: '11', november: '11',
+         dec: '12', december: '12'
+      };
+
+      const expandYear = (yrStr) => {
+         if (!/^\d{2,4}$/.test(yrStr)) return null;
+         if (yrStr.length === 4) return yrStr;
+         if (yrStr.length === 2) {
+            const cutoff = (new Date().getFullYear() % 100) + 15;
+            const yNum = parseInt(yrStr, 10);
+            return (yNum <= cutoff ? '20' : '19') + yrStr;
          }
-         else {
-            return new Date(datearr[2].padStart(4, "20") + '-' + datearr[1].padStart(2, "0") + '-' + datearr[0].padStart(2, "0"));
+         return null;
+      };
+
+      const normalizeMonth = (mStr) => {
+         const lower = mStr.toLowerCase();
+         if (monthMap[lower]) return monthMap[lower];
+         if (/^\d{1,2}$/.test(mStr)) return mStr.padStart(2, '0');
+         return null;
+      };
+
+      let year, month, day;
+      if (datearr[0].length === 4 && /^\d{4}$/.test(datearr[0])) {
+         // YYYY-MM-DD (or YYYY-MMM-DD)
+         year = datearr[0];
+         month = normalizeMonth(datearr[1]);
+         day = /^\d{1,2}$/.test(datearr[2]) ? datearr[2].padStart(2, '0') : null;
+      } else {
+         // DD-MM-YYYY, DD-MMM-YYYY, or DD-MM-YY
+         year = expandYear(datearr[2]);
+         month = normalizeMonth(datearr[1]);
+         day = /^\d{1,2}$/.test(datearr[0]) ? datearr[0].padStart(2, '0') : null;
+
+         // Ambiguous US MM-DD-YYYY safeguard only when middle > 12 and first <= 12
+         if (month && day && Number(month) > 12 && Number(month) <= 31 && Number(day) >= 1 && Number(day) <= 12 && /^\d{1,2}$/.test(datearr[1])) {
+            const swappedDay = month;
+            month = day;
+            day = swappedDay;
          }
       }
-      // yyyy-mm-dd
-      return;
+
+      if (!year || !month || !day) return;
+      const mNum = Number(month);
+      const dNum = Number(day);
+      if (mNum < 1 || mNum > 12 || dNum < 1 || dNum > 31) return;
+
+      const parsed = new Date(`${year}-${month}-${day}`);
+      return !isNaN(parsed.getTime()) ? parsed : undefined;
    }
 
    StringToUnixSDate = (stringDate) => {
-      let datearr = stringDate.split(/[./-]+/);
-      if (datearr && datearr.length == 3) {
-
-         if (datearr[0].length == 4) {
-            return (new Date(datearr[0] + '-' + datearr[1].padStart(2, "0") + '-' + datearr[2].padStart(2, "0")) / 1000);
-         }
-         else {
-            return (new Date(datearr[2].padStart(4, "20") + '-' + datearr[1].padStart(2, "0") + '-' + datearr[0].padStart(2, "0")) / 1000);
-         }
-      }
-      // yyyy-mm-dd
-      return;
+      const d = this.StringToDate(stringDate);
+      return (d && !isNaN(d.getTime())) ? d.getTime() / 1000 : undefined;
    }
 
    JulianDateToJSDate = (julianDate) => {

@@ -73,32 +73,64 @@ class Utils {
      * @returns {Date}
      */
     static ExcelDateToJSDate(intDate) {
-        return new Date((Math.floor(intDate - 25569) * 86400) * 1000);
+        if (typeof intDate !== 'number' || !isFinite(intDate) || intDate <= 0) return undefined;
+        const d = new Date((Math.floor(intDate - 25569) * 86400) * 1000);
+        return !isNaN(d.getTime()) ? d : undefined;
     }
 
     /**
      * Excel serial date → Unix timestamp (seconds)
      * @param {number} intDate
-     * @returns {number}
+     * @returns {number|undefined}
      */
     static ExcelDateToUnixSDate(intDate) {
+        if (typeof intDate !== 'number' || !isFinite(intDate) || intDate <= 0) return undefined;
         return Math.floor(intDate - 25569) * 86400;
     }
 
     /**
      * Parse date string → JS Date.
-     * Supports: `yyyy-mm-dd`, `dd/mm/yyyy`, `dd-mm-yy` (separators: . / -)
+     * Supports: `yyyy-mm-dd`, `dd/mm/yyyy`, `dd-mm-yy`, `dd-MMM-yyyy` (separators: . / - space)
      * @param {string} stringDate
      * @returns {Date|undefined}
      */
     static StringToDate(stringDate) {
-        const p = stringDate.split(/[./-]+/);
-        if (p && p.length === 3) {
-            return p[0].length === 4
-                ? new Date(`${p[0]}-${p[1].padStart(2, '0')}-${p[2].padStart(2, '0')}`)
-                : new Date(`${p[2].padStart(4, '20')}-${p[1].padStart(2, '0')}-${p[0].padStart(2, '0')}`);
+        if (stringDate === null || stringDate === undefined) return undefined;
+        if (stringDate instanceof Date) return !isNaN(stringDate.getTime()) ? stringDate : undefined;
+        let str = String(stringDate).trim();
+        if (!str) return undefined;
+        if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+            const iso = new Date(str);
+            return !isNaN(iso.getTime()) ? iso : undefined;
         }
-        return undefined;
+        str = str.replace(/\s+\d{1,2}:\d{2}(:\d{2})?(\s*[ap]m)?$/i, '').replace(/^[./,\s-]+|[./,\s-]+$/g, '');
+        const p = str.split(/[./,\s-]+/).filter(Boolean);
+        if (!p || p.length !== 3) return undefined;
+        const monthMap = {
+            jan: '01', january: '01', feb: '02', february: '02', mar: '03', march: '03',
+            apr: '04', april: '04', may: '05', jun: '06', june: '06',
+            jul: '07', july: '07', aug: '08', august: '08', sep: '09', sept: '09', september: '09',
+            oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12'
+        };
+        const expandYear = (yr) => {
+            if (!/^\d{2,4}$/.test(yr)) return null;
+            if (yr.length === 4) return yr;
+            const cutoff = (new Date().getFullYear() % 100) + 15;
+            return (parseInt(yr, 10) <= cutoff ? '20' : '19') + yr;
+        };
+        const normM = (m) => monthMap[m.toLowerCase()] || (/^\d{1,2}$/.test(m) ? m.padStart(2, '0') : null);
+        let year, month, day;
+        if (p[0].length === 4 && /^\d{4}$/.test(p[0])) {
+            year = p[0]; month = normM(p[1]); day = /^\d{1,2}$/.test(p[2]) ? p[2].padStart(2, '0') : null;
+        } else {
+            year = expandYear(p[2]); month = normM(p[1]); day = /^\d{1,2}$/.test(p[0]) ? p[0].padStart(2, '0') : null;
+            if (month && day && Number(month) > 12 && Number(month) <= 31 && Number(day) >= 1 && Number(day) <= 12 && /^\d{1,2}$/.test(p[1])) {
+                [day, month] = [month, day];
+            }
+        }
+        if (!year || !month || !day || Number(month) < 1 || Number(month) > 12 || Number(day) < 1 || Number(day) > 31) return undefined;
+        const d = new Date(`${year}-${month}-${day}`);
+        return !isNaN(d.getTime()) ? d : undefined;
     }
 
     /**
@@ -108,7 +140,7 @@ class Utils {
      */
     static StringToUnixSDate(stringDate) {
         const d = Utils.StringToDate(stringDate);
-        return d ? d.getTime() / 1000 : undefined;
+        return (d && !isNaN(d.getTime())) ? d.getTime() / 1000 : undefined;
     }
 
     /**
@@ -176,11 +208,16 @@ class Utils {
      * @returns {string}  e.g. "2024-03-15"
      */
     static setDateFormat(data) {
+        if (data === null || data === undefined || data === '') return null;
+        let d;
         if (typeof data === 'string') {
-            return Utils.StringToDate(data).toISOString().split('T')[0];
+            d = Utils.StringToDate(data);
         } else if (typeof data === 'number') {
-            return Utils.ExcelDateToJSDate(data).toISOString().split('T')[0];
+            d = Utils.ExcelDateToJSDate(data);
+        } else if (data instanceof Date) {
+            d = data;
         }
+        return (d instanceof Date && !isNaN(d.getTime())) ? d.toISOString().split('T')[0] : null;
     }
 
     /**
@@ -188,14 +225,17 @@ class Utils {
      *   string → parsed via StringToUnixSDate()
      *   number → parsed via ExcelDateToUnixSDate()
      * @param {string|number} data
-     * @returns {number}
+     * @returns {number|null}
      */
     static setDateUnixSecond(data) {
+        if (data === null || data === undefined || data === '') return null;
+        let sec;
         if (typeof data === 'string') {
-            return Utils.StringToUnixSDate(data);
+            sec = Utils.StringToUnixSDate(data);
         } else if (typeof data === 'number') {
-            return Utils.ExcelDateToUnixSDate(data);
+            sec = Utils.ExcelDateToUnixSDate(data);
         }
+        return (typeof sec === 'number' && isFinite(sec)) ? sec : null;
     }
 
     /**

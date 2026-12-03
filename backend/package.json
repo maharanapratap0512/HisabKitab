@@ -19,9 +19,11 @@
     "sequelize": "^6.37.7",
     "socket.io": "^4.8.3",
     "sqlite3": "^5.1.7",
-    "sutramcore": "file:sutram/sutramcore",
-    "sutramcore-mysql": "file:sutram/sutramcore-mysql",
-    "sutramengine": "file:sutram/sutramEngine"
+    "sutramcore": "file:../packages/sutramcore",
+    "sutramcore-mysql": "file:../packages/sutramcore-mysql",
+    "sutramengine": "file:../packages/sutramEngine",
+    "sutramexcel": "file:../packages/sutramExcel",
+    "sutramvision": "file:../packages/sutramVision"
   },
   "devDependencies": {
     "@types/node": "^18.15.3"

@@ -1035,21 +1035,33 @@ class ExcelFunctions {
    }
 
    setDateFormat(data) {
+      if (data === null || data === undefined || data === '') return null;
+      let parsedDate = null;
       if (typeof data == "string") {
-         return this.Fn.StringToDate(data).toISOString().split('T')[0];
+         parsedDate = this.Fn.StringToDate(data);
       }
       else if (typeof data == "number") {
-         return this.Fn.ExcelDateToJSDate(data).toISOString().split('T')[0];
+         parsedDate = this.Fn.ExcelDateToJSDate(data);
       }
+      else if (data instanceof Date) {
+         parsedDate = data;
+      }
+      if (parsedDate instanceof Date && !isNaN(parsedDate.getTime())) {
+         return parsedDate.toISOString().split('T')[0];
+      }
+      return null;
    }
 
    setDateUnixSecond(data) {
+      if (data === null || data === undefined || data === '') return null;
+      let sec;
       if (typeof data == "string") {
-         return this.Fn.StringToUnixSDate(data);
+         sec = this.Fn.StringToUnixSDate(data);
       }
       else if (typeof data == "number") {
-         return this.Fn.ExcelDateToUnixSDate(data);
+         sec = this.Fn.ExcelDateToUnixSDate(data);
       }
+      return (typeof sec === 'number' && isFinite(sec)) ? sec : null;
    }
 
 }

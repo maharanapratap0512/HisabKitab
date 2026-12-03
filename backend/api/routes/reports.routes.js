@@ -831,7 +831,7 @@ router.post('/item_ledger_pdf/:dept_id', async (req, res, next) => {
             };
             aawaks.unshift(past_bachat_obj);
 
-            if (total_aawak !== 0 || total_jawak !== 0 || current_bachat !== 0) {
+            if (past_bachat !== 0 || total_aawak !== 0 || total_jawak !== 0 || current_bachat !== 0) {
                 reportData.push({
                     item_id: item.item_id,
                     subitem_id: item.subitem_id,
@@ -851,6 +851,92 @@ router.post('/item_ledger_pdf/:dept_id', async (req, res, next) => {
                 });
             }
         }
+
+        // Enrich parent items with subitem Saar, Aawak, and Jawak, and sort Parent -> Subitems
+        const childrenByItemId = new Map();
+        const existingParentIds = new Set();
+        const itemIdsWithChildren = new Set();
+
+        for (const r of reportData) {
+            if (r.subitem_id) {
+                itemIdsWithChildren.add(r.item_id);
+                if (!childrenByItemId.has(r.item_id)) childrenByItemId.set(r.item_id, []);
+                childrenByItemId.get(r.item_id).push(r);
+            } else {
+                existingParentIds.add(r.item_id);
+            }
+        }
+
+        for (const itemId of itemIdsWithChildren) {
+            if (!existingParentIds.has(itemId)) {
+                const firstChild = reportData.find(r => r.item_id === itemId && r.subitem_id);
+                reportData.push({
+                    item_id: itemId,
+                    subitem_id: null,
+                    item_hin: firstChild ? firstChild.item_hin : '',
+                    item_eng: firstChild ? firstChild.item_eng : '',
+                    subitem_hin: '',
+                    subitem_eng: '',
+                    unit_short: firstChild ? firstChild.unit_short : '',
+                    isSyntheticParent: true,
+                    overview: { past_bachat: 0, total_aawak: 0, total_jawak: 0, current_bachat: 0 },
+                    aawaks: [],
+                    jawaks: []
+                });
+            }
+        }
+
+        for (const r of reportData) {
+            if (!r.subitem_id) {
+                const children = (childrenByItemId.get(r.item_id) || []).slice().sort((a, b) =>
+                    (a.subitem_hin || '').localeCompare((b.subitem_hin || ''), 'hi')
+                );
+                if (children.length > 0) {
+                    let subPast = 0, subAawak = 0, subJawak = 0, subBachat = 0;
+                    const subitemAawaks = [];
+                    const subitemJawaks = [];
+                    for (const sub of children) {
+                        subPast += Number(sub.overview.past_bachat || 0);
+                        subAawak += Number(sub.overview.total_aawak || 0);
+                        subJawak += Number(sub.overview.total_jawak || 0);
+                        subBachat += Number(sub.overview.current_bachat || 0);
+                        if (Array.isArray(sub.aawaks)) {
+                            for (const a of sub.aawaks) {
+                                if (a.lot_no === '-' && a.aawak_type_hin === 'शुरुआती स्टॉक') continue;
+                                subitemAawaks.push({ ...a, subitem_id: sub.subitem_id, subitem_hin: sub.subitem_hin, subitem_eng: sub.subitem_eng });
+                            }
+                        }
+                        if (Array.isArray(sub.jawaks)) {
+                            for (const j of sub.jawaks) {
+                                subitemJawaks.push({ ...j, subitem_id: sub.subitem_id, subitem_hin: sub.subitem_hin, subitem_eng: sub.subitem_eng });
+                            }
+                        }
+                    }
+                    subitemAawaks.sort((a, b) => (a.subitem_hin || '').localeCompare((b.subitem_hin || ''), 'hi') || (a.date || '').localeCompare(b.date || ''));
+                    subitemJawaks.sort((a, b) => (a.subitem_hin || '').localeCompare((b.subitem_hin || ''), 'hi') || (a.date || '').localeCompare(b.date || ''));
+
+                    r.subitemReports = children;
+                    r.subitemSaar = { past_bachat: subPast, total_aawak: subAawak, total_jawak: subJawak, current_bachat: subBachat };
+                    r.combinedOverview = {
+                        past_bachat: Number(r.overview.past_bachat || 0) + subPast,
+                        total_aawak: Number(r.overview.total_aawak || 0) + subAawak,
+                        total_jawak: Number(r.overview.total_jawak || 0) + subJawak,
+                        current_bachat: Number(r.overview.current_bachat || 0) + subBachat
+                    };
+                    r.subitemAawaks = subitemAawaks;
+                    r.subitemJawaks = subitemJawaks;
+                }
+            }
+        }
+
+        reportData.sort((a, b) => {
+            const itemCmp = (a.item_hin || '').localeCompare((b.item_hin || ''), 'hi');
+            if (itemCmp !== 0) return itemCmp;
+            const aSub = a.subitem_id ? 1 : 0;
+            const bSub = b.subitem_id ? 1 : 0;
+            if (aSub !== bSub) return aSub - bSub;
+            return (a.subitem_hin || '').localeCompare((b.subitem_hin || ''), 'hi');
+        });
 
         let category_name = req.body.category_name || '';
 

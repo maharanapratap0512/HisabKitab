@@ -1174,3 +1174,12 @@ body[data-theme-mode="dark"] .badge-var-qty,
   color: #ffb74d !important;
   border-color: rgba(255, 152, 0, 0.5) !important;
 }
+
+/* Hide New/Edit/Delete Table actions in Sutram Studio ribbon menus */
+body.hk-sutram-studio-active {
+  .studio-menu-btn:has(> i.pi-plus.text-primary),
+  .catalog-submenu-float .studio-menu-btn:has(> i.pi-pencil),
+  .catalog-submenu-float .studio-menu-btn.menu-danger {
+    display: none !important;
+  }
+}

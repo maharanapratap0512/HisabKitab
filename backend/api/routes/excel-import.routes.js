@@ -237,6 +237,11 @@ router.put('/verify/:dept_id', async (req, res, next) => {
                 if (req.body.config[j].type == 'date' && req.body.config[j].col_name == 'bhatti_date') {
                     if (typeof data == "number" && (data > 1970 && data < 2036)) {
                         data = data + '-01-01';
+                    } else if (typeof data == "string" && /^\d{4}$/.test(data.trim())) {
+                        const yr = Number(data.trim());
+                        if (yr > 1970 && yr < 2036) {
+                            data = data.trim() + '-01-01';
+                        }
                     }
                     data = fn.setDateFormat(data);
 
@@ -755,19 +760,23 @@ router.post('/', async (req, res, next) => {
         try {
             for (let i in req.body) {
                 if (typeof req.body[i].date == "string") {
-                    req.body[i].date = Fn.StringToDate(req.body[i].date).toISOString().split('T')[0];
+                    const d = Fn.StringToDate(req.body[i].date);
+                    req.body[i].date = (d && !isNaN(d.getTime())) ? d.toISOString().split('T')[0] : null;
                 }
                 else if (typeof req.body[i].date == "number") {
-                    req.body[i].date = Fn.ExcelDateToJSDate(req.body[i].date).toISOString().split('T')[0];
+                    const d = Fn.ExcelDateToJSDate(req.body[i].date);
+                    req.body[i].date = (d && !isNaN(d.getTime())) ? d.toISOString().split('T')[0] : null;
                 }
                 req.body[i].type = 'awk';
                 req.body[i].pbk = ((req.body[i].pbk && (req.body[i].pbk.roll_no || req.body[i].pbk.pbk || req.body[i].pbk.relation || req.body[i].pbk.relative)) ? JSON.stringify(req.body[i].pbk) : null);
                 for (let j in req.body[i].jawak_detail) {
                     if (typeof req.body[i].jawak_detail[j].date == "string") {
-                        req.body[i].jawak_detail[j].date = Fn.StringToDate(req.body[i].jawak_detail[j].date).toISOString().split('T')[0];
+                        const jd = Fn.StringToDate(req.body[i].jawak_detail[j].date);
+                        req.body[i].jawak_detail[j].date = (jd && !isNaN(jd.getTime())) ? jd.toISOString().split('T')[0] : null;
                     }
                     else if (typeof req.body[i].jawak_detail[j].date == "number") {
-                        req.body[i].jawak_detail[j].date = Fn.ExcelDateToJSDate(req.body[i].jawak_detail[j].date).toISOString().split('T')[0];
+                        const jd = Fn.ExcelDateToJSDate(req.body[i].jawak_detail[j].date);
+                        req.body[i].jawak_detail[j].date = (jd && !isNaN(jd.getTime())) ? jd.toISOString().split('T')[0] : null;
                         // console.log("Exceldate", date);
                     }
                 }

@@ -454,10 +454,11 @@
 <div class="row mt-3" *ngIf="activeDimension === 'item' && viewMode === 'chips' && groupedReportData.length > 0 && groupedReportData[activeCategoryIndex]">
     <div class="col-12 mb-3">
         <span *ngFor="let report of groupedReportData[activeCategoryIndex].reports; let j = index" class="badge rounded-pill me-1 mb-1 cursor-pointer"
-            [ngClass]="activeReportIndex === j ? 'bg-primary border border-primary text-white' : 'bg-light text-dark border'"
+            [ngClass]="activeReportIndex === j ? 'bg-primary border border-primary text-white' : 'border'"
             (click)="setActiveReport(j)"
             style="font-size: 0.85rem; padding: 0.4rem 0.6rem; font-weight: 500; display: inline-block;">
-            {{report.item_hin}} {{report.subitem_hin ? '(' + report.subitem_hin + ')' : ''}}
+            <span *ngIf="report.subitem_hin">↳ </span>{{report.subitem_hin ? report.subitem_hin + ' (' + report.item_hin + ')' : report.item_hin}}
+            <span *ngIf="!report.subitem_id && report.subitemReports?.length > 0" class="ms-1 opacity-75">({{report.subitemReports.length}} Subitems)</span>
         </span>
     </div>
 </div>
@@ -575,7 +576,7 @@
 
 <!-- Reusable Item Card Template -->
 <ng-template #itemCardTemplate let-report="report">
-    <div class="card mb-4 border border-primary">
+    <div class="card mb-4 border border-primary" id="itemLedgerCardTop">
         <div class="card-header bg-primary text-white fs-4">
             {{report.item_hin}} {{report.subitem_hin ? '(' + report.subitem_hin + ')' : ''}}
             | {{report.item_eng}} {{report.subitem_eng ? '(' + report.subitem_eng + ')' : ''}}
@@ -671,6 +672,158 @@
                 </table>
             </div>
             <div class="alert alert-light" *ngIf="report.jawaks.length === 0">No Jawak entries found.</div>
+
+            <!-- Subitems Saar + All Subitems Aawak & Jawak (only for Parent Item) -->
+            <div class="mt-4 pt-3 border-top border-primary" *ngIf="!report.subitem_id && report.subitemReports && report.subitemReports.length > 0">
+                <h4 class="text-primary border-bottom pb-2 mb-3">
+                    Subitems Saar (सभी Subitems का सार) — {{report.subitemReports.length}} Subitems
+                </h4>
+
+                <!-- 4 Saar Boxes for All Subitems Total -->
+                <div class="row mb-4" *ngIf="report.subitemSaar">
+                    <div class="col-md-3">
+                        <div class="alert alert-secondary m-0 h-100 d-flex flex-column justify-content-center">
+                            <h6 class="alert-heading mb-1">Subitems Past Bachat (पिछली बचत)</h6>
+                            <h3 class="mb-0">{{report.subitemSaar.past_bachat | number:'1.0-2'}} <small class="fs-6">{{report.unit_short}}</small></h3>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="alert alert-success m-0 h-100 d-flex flex-column justify-content-center">
+                            <h6 class="alert-heading mb-1">Subitems Total Aawak (कुल आवक)</h6>
+                            <h3 class="mb-0">{{report.subitemSaar.total_aawak | number:'1.0-2'}} <small class="fs-6">{{report.unit_short}}</small></h3>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="alert alert-danger m-0 h-100 d-flex flex-column justify-content-center">
+                            <h6 class="alert-heading mb-1">Subitems Total Jawak (कुल जावक)</h6>
+                            <h3 class="mb-0">{{report.subitemSaar.total_jawak | number:'1.0-2'}} <small class="fs-6">{{report.unit_short}}</small></h3>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="alert alert-info m-0 h-100 d-flex flex-column justify-content-center">
+                            <h6 class="alert-heading mb-1">Subitems Current Bachat (वर्तमान बचत)</h6>
+                            <h3 class="mb-0">{{report.subitemSaar.current_bachat | number:'1.0-2'}} <small class="fs-6">{{report.unit_short}}</small></h3>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Subitem-wise Saar Breakdown Table -->
+                <div class="table-responsive table-freeze-container mb-4" appTableFreeze appKeyScroll>
+                    <table class="table table-bordered table-sm table-striped mb-0">
+                        <thead>
+                            <tr>
+                                <th freezeCol="0" class="text-center" style="width: 55px;">S.No.</th>
+                                <th freezeCol="1">Subitem (उप-वस्तु)</th>
+                                <th class="text-center">Unit</th>
+                                <th class="text-end">Past Bachat (पिछला)</th>
+                                <th class="text-end">Total Aawak (आवक)</th>
+                                <th class="text-end">Total Jawak (जावक)</th>
+                                <th class="text-end">Current Bachat (वर्तमान)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr *ngFor="let sub of report.subitemReports; let sIdx = index">
+                                <td freezeCol="0" class="text-center">{{sIdx + 1}}</td>
+                                <td freezeCol="1">
+                                    <a class="text-primary fw-semibold cursor-pointer text-decoration-underline"
+                                        (click)="jumpToSubitemReport(sub.item_id, sub.subitem_id)">
+                                        {{sub.subitem_hin}} <span *ngIf="sub.subitem_eng" class="text-muted fw-normal">({{sub.subitem_eng}})</span>
+                                    </a>
+                                </td>
+                                <td class="text-center">{{sub.unit_short}}</td>
+                                <td class="text-end">{{sub.overview.past_bachat | number:'1.0-2'}}</td>
+                                <td class="text-end text-success fw-bold">{{sub.overview.total_aawak | number:'1.0-2'}}</td>
+                                <td class="text-end text-danger fw-bold">{{sub.overview.total_jawak | number:'1.0-2'}}</td>
+                                <td class="text-end text-primary fw-bold">{{sub.overview.current_bachat | number:'1.0-2'}}</td>
+                            </tr>
+                        </tbody>
+                        <tfoot class="fw-bold" *ngIf="report.subitemSaar && report.combinedOverview">
+                            <tr>
+                                <td freezeCol="0" colspan="3" class="text-end">Subitems Total (सभी Subitems का योग):</td>
+                                <td class="text-end">{{report.subitemSaar.past_bachat | number:'1.0-2'}}</td>
+                                <td class="text-end text-success">{{report.subitemSaar.total_aawak | number:'1.0-2'}}</td>
+                                <td class="text-end text-danger">{{report.subitemSaar.total_jawak | number:'1.0-2'}}</td>
+                                <td class="text-end text-primary">{{report.subitemSaar.current_bachat | number:'1.0-2'}}</td>
+                            </tr>
+                            <tr>
+                                <td freezeCol="0" colspan="3" class="text-end">Grand Total (Item + All Subitems):</td>
+                                <td class="text-end">{{report.combinedOverview.past_bachat | number:'1.0-2'}}</td>
+                                <td class="text-end text-success">{{report.combinedOverview.total_aawak | number:'1.0-2'}}</td>
+                                <td class="text-end text-danger">{{report.combinedOverview.total_jawak | number:'1.0-2'}}</td>
+                                <td class="text-end text-primary">{{report.combinedOverview.current_bachat | number:'1.0-2'}}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <!-- Subitems Consolidated Aawak Entries (Sorted by Subitem) -->
+                <h4 class="text-success border-bottom pb-2 mb-3">Subitems Aawak Entries (सभी Subitems की आवक)</h4>
+                <div class="table-responsive table-freeze-container mb-4" appTableFreeze appKeyScroll *ngIf="report.subitemAawaks?.length > 0">
+                    <table class="table table-bordered table-sm table-striped mb-0">
+                        <thead class="table-success">
+                            <tr>
+                                <th freezeCol="0">Subitem (उप-वस्तु)</th>
+                                <th freezeCol="1">Date</th>
+                                <th>Lot No.</th>
+                                <th>From (कहाँ से आया)</th>
+                                <th>Condition</th>
+                                <th>Qty</th>
+                                <th>Rate</th>
+                                <th>Amount</th>
+                                <th>Type</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr *ngFor="let a of report.subitemAawaks">
+                                <td freezeCol="0" class="fw-semibold">{{a.subitem_hin}}</td>
+                                <td freezeCol="1">{{a.date | date:'dd-MM-yyyy'}}</td>
+                                <td>{{a.lot_no}}</td>
+                                <td>{{a.aawak_mm_hin}} <br> <small>{{a.pbk_hin}} {{a.roll_no}}</small></td>
+                                <td>{{a.condition_hin}}</td>
+                                <td><strong>{{a.qty | number:'1.0-2'}}</strong> {{a.unit_short}}</td>
+                                <td>{{a.rate ? (a.rate | number:'1.2-2') : '-'}}</td>
+                                <td>{{a.actual_amt ? (a.actual_amt | number:'1.2-2') : '-'}}</td>
+                                <td>{{a.aawak_type_hin}}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="alert alert-light mb-4" *ngIf="!report.subitemAawaks || report.subitemAawaks.length === 0">No Subitem Aawak entries found.</div>
+
+                <!-- Subitems Consolidated Jawak Entries (Sorted by Subitem) -->
+                <h4 class="text-danger border-bottom pb-2 mb-3">Subitems Jawak Entries (सभी Subitems की जावक)</h4>
+                <div class="table-responsive table-freeze-container mb-0" appTableFreeze appKeyScroll *ngIf="report.subitemJawaks?.length > 0">
+                    <table class="table table-bordered table-sm table-striped mb-0">
+                        <thead class="table-danger">
+                            <tr>
+                                <th freezeCol="0">Subitem (उप-वस्तु)</th>
+                                <th freezeCol="1">Date</th>
+                                <th>Lot No.</th>
+                                <th>To (कहाँ भेजा)</th>
+                                <th>Condition</th>
+                                <th>Qty</th>
+                                <th>Rate</th>
+                                <th>Amount</th>
+                                <th>Type</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr *ngFor="let j of report.subitemJawaks">
+                                <td freezeCol="0" class="fw-semibold">{{j.subitem_hin}}</td>
+                                <td freezeCol="1">{{j.date | date:'dd-MM-yyyy'}}</td>
+                                <td>{{j.lot_no}}</td>
+                                <td>{{j.jawak_mm_hin}} <br> <small>{{j.pbk_hin}} {{j.roll_no}}</small></td>
+                                <td>{{j.condition_hin}}</td>
+                                <td><strong>{{j.qty | number:'1.0-2'}}</strong> {{j.unit_short}}</td>
+                                <td>{{j.rate ? (j.rate | number:'1.2-2') : '-'}}</td>
+                                <td>{{j.actual_amt ? (j.actual_amt | number:'1.2-2') : '-'}}</td>
+                                <td>{{j.jawak_type_hin}}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="alert alert-light" *ngIf="!report.subitemJawaks || report.subitemJawaks.length === 0">No Subitem Jawak entries found.</div>
+            </div>
         </div>
     </div>
 </ng-template>

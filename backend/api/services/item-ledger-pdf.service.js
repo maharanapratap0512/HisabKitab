@@ -181,7 +181,7 @@ async function generateItemLedgerPdf(reportData, fromName, toName, mmName, taskI
     `;
 
     // Helper for rendering Item Ledger section
-    function renderItemLedgerSection(report, fName, tName, storeName, cName, iName, iEngName, secId, hasNextPage, chapterNo = null) {
+    function renderItemLedgerSection(report, fName, tName, storeName, cName, iName, iEngName, secId, hasNextPage, chapterNo = null, secIdByKey = null) {
         let html = `
         <div class="item-section ${hasNextPage ? 'page-break' : ''}" id="${secId}">
             <div class="header-title" style="background-color: #1e293b;">
@@ -304,6 +304,192 @@ async function generateItemLedgerPdf(reportData, fromName, toName, mmName, taskI
             html += `<div class="no-records">No Jawak entries found.</div>`;
         }
 
+        // --- SUBITEMS SAAR + ALL SUBITEMS AAWAK & JAWAK (Only for Parent Item) ---
+        if (!report.subitem_id && report.subitemReports && report.subitemReports.length > 0) {
+            html += `
+            <div style="margin-top: 22px; padding-top: 12px; border-top: 2px solid #1e293b;">
+                <div style="font-size: 13px; font-weight: bold; color: #1e293b; margin-bottom: 10px;">
+                    📋 सभी Subitems का सार एवं आवक/जावक (All Subitems Saar & Details — ${report.subitemReports.length} Subitems)
+                </div>
+            `;
+
+            if (report.subitemSaar) {
+                html += `
+                <div class="overview-row">
+                    <div class="overview-card card-secondary">
+                        <div class="card-title">Subitems Past Bachat</div>
+                        <div class="card-value">${formatNumber(report.subitemSaar.past_bachat || 0)} <small style="font-size: 9px; font-weight: normal;">${report.unit_short}</small></div>
+                    </div>
+                    <div class="overview-card card-success">
+                        <div class="card-title">Subitems Total Aawak</div>
+                        <div class="card-value">${formatNumber(report.subitemSaar.total_aawak || 0)} <small style="font-size: 9px; font-weight: normal;">${report.unit_short}</small></div>
+                    </div>
+                    <div class="overview-card card-danger">
+                        <div class="card-title">Subitems Total Jawak</div>
+                        <div class="card-value">${formatNumber(report.subitemSaar.total_jawak || 0)} <small style="font-size: 9px; font-weight: normal;">${report.unit_short}</small></div>
+                    </div>
+                    <div class="overview-card card-info">
+                        <div class="card-title">Subitems Current Bachat</div>
+                        <div class="card-value">${formatNumber(report.subitemSaar.current_bachat || 0)} <small style="font-size: 9px; font-weight: normal;">${report.unit_short}</small></div>
+                    </div>
+                </div>
+                `;
+            }
+
+            html += `
+                <table class="data-table">
+                    <thead>
+                        <tr style="background-color: #334155; color: #ffffff;">
+                            <th width="7%" style="text-align: center;">क्र.</th>
+                            <th>उप-वस्तु (Subitem)</th>
+                            <th width="10%" style="text-align: center;">इकाई</th>
+                            <th width="13%" style="text-align: right;">पिछली बचत</th>
+                            <th width="13%" style="text-align: right;">कुल आवक</th>
+                            <th width="13%" style="text-align: right;">कुल जावक</th>
+                            <th width="14%" style="text-align: right;">वर्तमान बचत</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            report.subitemReports.forEach((sub, sIdx) => {
+                const subLabel = `${sub.subitem_hin || ''}${sub.subitem_eng ? ` (${sub.subitem_eng})` : ''}`;
+                const targetSec = secIdByKey ? secIdByKey.get(`${sub.item_id}:${sub.subitem_id}`) : null;
+                html += `
+                    <tr>
+                        <td style="text-align: center;">${sIdx + 1}</td>
+                        <td>
+                            ${targetSec
+                                ? `<a href="#${targetSec}" style="text-decoration: none; color: #2563eb; font-weight: bold;">${subLabel}</a>`
+                                : `<strong>${subLabel}</strong>`}
+                        </td>
+                        <td style="text-align: center;">${sub.unit_short || ''}</td>
+                        <td style="text-align: right;">${formatNumber(sub.overview.past_bachat || 0)}</td>
+                        <td style="text-align: right; color: #0f5132; font-weight: bold;">${formatNumber(sub.overview.total_aawak || 0)}</td>
+                        <td style="text-align: right; color: #842029; font-weight: bold;">${formatNumber(sub.overview.total_jawak || 0)}</td>
+                        <td style="text-align: right; color: #055160; font-weight: bold;">${formatNumber(sub.overview.current_bachat || 0)}</td>
+                    </tr>
+                `;
+            });
+
+            if (report.subitemSaar) {
+                html += `
+                    <tr style="background-color: #f1f5f9; font-weight: bold;">
+                        <td colspan="3" style="text-align: right;">Subitems Total (सभी Subitems का योग):</td>
+                        <td style="text-align: right;">${formatNumber(report.subitemSaar.past_bachat || 0)}</td>
+                        <td style="text-align: right; color: #0f5132;">${formatNumber(report.subitemSaar.total_aawak || 0)}</td>
+                        <td style="text-align: right; color: #842029;">${formatNumber(report.subitemSaar.total_jawak || 0)}</td>
+                        <td style="text-align: right; color: #055160;">${formatNumber(report.subitemSaar.current_bachat || 0)}</td>
+                    </tr>
+                `;
+            }
+
+            if (report.combinedOverview) {
+                html += `
+                    <tr style="background-color: #e2e8f0; font-weight: bold;">
+                        <td colspan="3" style="text-align: right;">Grand Total (Item + All Subitems):</td>
+                        <td style="text-align: right;">${formatNumber(report.combinedOverview.past_bachat || 0)}</td>
+                        <td style="text-align: right; color: #0f5132;">${formatNumber(report.combinedOverview.total_aawak || 0)}</td>
+                        <td style="text-align: right; color: #842029;">${formatNumber(report.combinedOverview.total_jawak || 0)}</td>
+                        <td style="text-align: right; color: #055160;">${formatNumber(report.combinedOverview.current_bachat || 0)}</td>
+                    </tr>
+                `;
+            }
+
+            html += `
+                    </tbody>
+                </table>
+            `;
+
+            // Subitems Aawak Entries
+            html += `<h4 class="text-success-h">Subitems Aawak Entries (सभी Subitems की आवक)</h4>`;
+            if (report.subitemAawaks && report.subitemAawaks.length > 0) {
+                html += `
+                <table class="data-table table-success">
+                    <thead>
+                        <tr>
+                            <th width="14%">Subitem</th>
+                            <th width="10%">Date</th>
+                            <th width="7%">Lot No.</th>
+                            <th>From (कहाँ से आया)</th>
+                            <th width="9%">Condition</th>
+                            <th width="8%">Qty</th>
+                            <th width="9%">Rate</th>
+                            <th width="9%">Amount</th>
+                            <th width="13%">Type</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                `;
+                report.subitemAawaks.forEach(a => {
+                    html += `
+                        <tr>
+                            <td><strong>${a.subitem_hin || ''}</strong></td>
+                            <td>${formatDate(a.date)}</td>
+                            <td>${a.lot_no || '-'}</td>
+                            <td>
+                                ${a.aawak_mm_hin || ''}
+                                ${a.pbk_hin || a.roll_no ? `<br><small style="color: #666;">${a.roll_no ? a.roll_no + ' ' : ''}${a.pbk_hin || ''}</small>` : ''}
+                            </td>
+                            <td>${a.condition_hin || '-'}</td>
+                            <td><strong>${a.qty}</strong> ${a.unit_short}</td>
+                            <td>${formatNumber(a.rate)}</td>
+                            <td>${formatNumber(a.actual_amt)}</td>
+                            <td>${a.aawak_type_hin || '-'}</td>
+                        </tr>
+                    `;
+                });
+                html += `</tbody></table>`;
+            } else {
+                html += `<div class="no-records">No Subitem Aawak entries found.</div>`;
+            }
+
+            // Subitems Jawak Entries
+            html += `<h4 class="text-danger-h">Subitems Jawak Entries (सभी Subitems की जावक)</h4>`;
+            if (report.subitemJawaks && report.subitemJawaks.length > 0) {
+                html += `
+                <table class="data-table table-danger">
+                    <thead>
+                        <tr>
+                            <th width="14%">Subitem</th>
+                            <th width="10%">Date</th>
+                            <th width="7%">Lot No.</th>
+                            <th>To (कहाँ भेजा)</th>
+                            <th width="9%">Condition</th>
+                            <th width="8%">Qty</th>
+                            <th width="9%">Rate</th>
+                            <th width="9%">Amount</th>
+                            <th width="13%">Type</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                `;
+                report.subitemJawaks.forEach(j => {
+                    html += `
+                        <tr>
+                            <td><strong>${j.subitem_hin || ''}</strong></td>
+                            <td>${formatDate(j.date)}</td>
+                            <td>${j.lot_no || '-'}</td>
+                            <td>
+                                ${j.jawak_mm_hin || ''}
+                                ${j.pbk_hin || j.roll_no ? `<br><small style="color: #666;">${j.roll_no ? j.roll_no + ' ' : ''}${j.pbk_hin || ''}</small>` : ''}
+                            </td>
+                            <td>${j.condition_hin || '-'}</td>
+                            <td><strong>${j.qty}</strong> ${j.unit_short}</td>
+                            <td>${formatNumber(j.rate)}</td>
+                            <td>${formatNumber(j.actual_amt)}</td>
+                            <td>${j.jawak_type_hin || '-'}</td>
+                        </tr>
+                    `;
+                });
+                html += `</tbody></table>`;
+            } else {
+                html += `<div class="no-records">No Subitem Jawak entries found.</div>`;
+            }
+
+            html += `</div>`;
+        }
+
         html += `
             <div style="margin-top: 25px; text-align: right; padding-top: 10px; border-top: 1px dashed #cbd5e1;">
                 <a href="#index-page" style="text-decoration: none; color: #2563eb; font-weight: bold; font-size: 11px; background-color: #f8fafc; padding: 5px 12px; border: 1px solid #cbd5e1; border-radius: 4px; display: inline-block;">
@@ -343,8 +529,19 @@ async function generateItemLedgerPdf(reportData, fromName, toName, mmName, taskI
         `;
 
         let totalItemsCount = 0;
+        let totalSectionsCount = 0;
         let masterSummaryRows = [];
         let grandTotals = { items: 0, past: 0, aawak: 0, jawak: 0, bachat: 0 };
+        const secIdByKey = new Map();
+
+        categoriesPayload.forEach((g, gIdx) => {
+            (g.reports || []).forEach((r, rIdx) => {
+                totalSectionsCount++;
+                const secId = `item-sec-${gIdx}-${rIdx}`;
+                const key = `${r.item_id}:${r.subitem_id || ''}`;
+                if (!secIdByKey.has(key)) secIdByKey.set(key, secId);
+            });
+        });
 
         categoriesPayload.forEach((g, gIdx) => {
             let catNameHin = g.category_hin || g.category_eng || 'Category';
@@ -355,8 +552,9 @@ async function generateItemLedgerPdf(reportData, fromName, toName, mmName, taskI
             let catAwk = reports.reduce((s, r) => s + Number(r.overview.total_aawak || 0), 0);
             let catJwk = reports.reduce((s, r) => s + Number(r.overview.total_jawak || 0), 0);
             let catBcht = reports.reduce((s, r) => s + Number(r.overview.current_bachat || 0), 0);
+            let realCatCount = reports.filter(r => !r.isSyntheticParent).length;
 
-            grandTotals.items += reports.length;
+            grandTotals.items += realCatCount;
             grandTotals.past += catPast;
             grandTotals.aawak += catAwk;
             grandTotals.jawak += catJwk;
@@ -365,7 +563,7 @@ async function generateItemLedgerPdf(reportData, fromName, toName, mmName, taskI
             masterSummaryRows.push({
                 no: gIdx + 1,
                 name: catNameHin + (catNameEng ? ` (${catNameEng})` : ''),
-                count: reports.length,
+                count: realCatCount,
                 past: catPast,
                 aawak: catAwk,
                 jawak: catJwk,
@@ -381,7 +579,7 @@ async function generateItemLedgerPdf(reportData, fromName, toName, mmName, taskI
                     <td colspan="3" style="padding: 8px 10px; background-color: #1e293b; color: #f8fafc; font-size: 12px;">
                         📂 <strong>${catNameHin}</strong> ${catNameEng ? `<span style="color: #94a3b8; font-size: 10px;">(${catNameEng})</span>` : ''}
                         <span style="font-size: 10px; font-weight: normal; margin-left: 15px; color: #cbd5e1;">
-                            — कुल ${reports.length} वस्तुएं | बचत: <strong>${formatNumber(catBcht)}</strong>
+                            — कुल ${realCatCount} वस्तुएं | बचत: <strong>${formatNumber(catBcht)}</strong>
                         </span>
                     </td>
                 </tr>
@@ -390,14 +588,19 @@ async function generateItemLedgerPdf(reportData, fromName, toName, mmName, taskI
             // Topic Rows for items in this category
             reports.forEach((r, rIdx) => {
                 totalItemsCount++;
-                const itemName = r.item_hin + (r.subitem_hin ? ` (${r.subitem_hin})` : '');
-                const itemEngName = r.item_eng + (r.subitem_eng ? ` (${r.subitem_eng})` : '');
+                const isSub = !!r.subitem_hin;
+                const itemName = isSub
+                    ? `↳ ${r.subitem_hin} (${r.item_hin})`
+                    : (r.subitemReports && r.subitemReports.length ? `${r.item_hin} [${r.subitemReports.length} Subitems]` : r.item_hin);
+                const itemEngName = isSub
+                    ? `${r.subitem_eng || ''} ${r.item_eng ? `(${r.item_eng})` : ''}`.trim()
+                    : (r.item_eng || '');
                 htmlContent += `
                     <tr style="background-color: ${rIdx % 2 === 0 ? '#ffffff' : '#f8fafc'};">
                         <td style="text-align: center; color: #64748b; font-weight: 600;">${gIdx + 1}.${rIdx + 1}</td>
-                        <td style="padding-left: 20px;">
-                            <a href="#item-sec-${gIdx}-${rIdx}" style="text-decoration: none; color: #2563eb; font-weight: 600;">
-                                🔹 ${itemName} ${itemEngName ? `<span style="color: #64748b; font-weight: normal;">| ${itemEngName}</span>` : ''}
+                        <td style="padding-left: ${isSub ? '32px' : '16px'};">
+                            <a href="#item-sec-${gIdx}-${rIdx}" style="text-decoration: none; color: ${isSub ? '#2563eb' : '#1e3a8a'}; font-weight: ${isSub ? '500' : '700'};">
+                                ${isSub ? '' : '🔹 '}${itemName} ${itemEngName ? `<span style="color: #64748b; font-weight: normal;">| ${itemEngName}</span>` : ''}
                             </a>
                         </td>
                         <td style="text-align: right; font-weight: bold;">
@@ -486,13 +689,19 @@ async function generateItemLedgerPdf(reportData, fromName, toName, mmName, taskI
                     itemName,
                     itemEngName,
                     `item-sec-${gIdx}-${rIdx}`,
-                    currentItemCounter < totalItemsCount,
-                    gIdx + 1
+                    currentItemCounter < totalSectionsCount,
+                    gIdx + 1,
+                    secIdByKey
                 );
             });
         });
     } else {
         // --- SINGLE CATEGORY / SINGLE VIEW PDF GENERATION ---
+        const singleSecIdByKey = new Map();
+        reportData.forEach((r, i) => {
+            singleSecIdByKey.set(`${r.item_id}:${r.subitem_id || ''}`, `item-sec-${i}`);
+        });
+
         htmlContent += `
         <!-- 1st Page: Clickable Index Page Table -->
         <div class="toc-container page-break" id="index-page">
@@ -517,14 +726,19 @@ async function generateItemLedgerPdf(reportData, fromName, toName, mmName, taskI
         `;
 
         reportData.forEach((report, i) => {
-            const itemName = report.item_hin + (report.subitem_hin ? ` (${report.subitem_hin})` : '');
-            const itemEngName = report.item_eng + (report.subitem_eng ? ` (${report.subitem_eng})` : '');
+            const isSub = !!report.subitem_hin;
+            const itemName = isSub
+                ? `↳ ${report.subitem_hin} (${report.item_hin})`
+                : (report.subitemReports && report.subitemReports.length ? `${report.item_hin} [${report.subitemReports.length} Subitems]` : report.item_hin);
+            const itemEngName = isSub
+                ? `${report.subitem_eng || ''} ${report.item_eng ? `(${report.item_eng})` : ''}`.trim()
+                : (report.item_eng || '');
             htmlContent += `
                 <tr>
                     <td style="text-align: center;">${i + 1}</td>
-                    <td>
-                        <a href="#item-sec-${i}" style="text-decoration: none; color: #4e73df; font-weight: bold;">
-                            ${itemName} | ${itemEngName}
+                    <td style="padding-left: ${isSub ? '24px' : '9px'};">
+                        <a href="#item-sec-${i}" style="text-decoration: none; color: ${isSub ? '#4e73df' : '#1e3a8a'}; font-weight: bold;">
+                            ${itemName}${itemEngName ? ` | ${itemEngName}` : ''}
                         </a>
                     </td>
                     <td style="text-align: right; font-weight: bold;">
@@ -557,7 +771,9 @@ async function generateItemLedgerPdf(reportData, fromName, toName, mmName, taskI
                 itemName,
                 itemEngName,
                 `item-sec-${i}`,
-                i < reportData.length - 1
+                i < reportData.length - 1,
+                null,
+                singleSecIdByKey
             );
         });
     }

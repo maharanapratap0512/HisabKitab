@@ -354,6 +354,7 @@ module.exports = {
         dept_eng: col.string(),
         dept_hin: col.string(),
         dept_code: col.string(),
+        password: col.string(),
         active: col.boolean().default(1),
     }, {
         config: { hasOne: true, on: 'dept_id', table: 'department_config', target: '_id' }

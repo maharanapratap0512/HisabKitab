@@ -1,11 +1,27 @@
 [
     {
         "version": "41.2",
-        "date": "28-11-2026",
-        "summary": "Filtered PBK Export, Item Ledger Formulas & Smart Category Hierarchy Sorting",
-        "summary_hin": "पीबीके संपूर्ण एक्सपोर्ट, लेजर फ़ॉर्मूला समर्थन व शुद्ध श्रेणी-वस्तु सॉर्टिंग",
+        "date": "28-11-2026 - 03-12-2026",
+        "summary": "Upgraded Sutram Studio Workspace, Item-Wise Subitem Summary, Filtered PBK Export & Sorting",
+        "summary_hin": "नया अपग्रेडेड सूत्रम स्टूडियो, आइटम लेजर में सभी सब-आइटम का सार व शुद्ध श्रेणी-वस्तु सॉर्टिंग",
         "isNew": true,
         "items": [
+            {
+                "type": "feature",
+                "module": "सूत्रम स्टूडियो",
+                "title": "Next-Gen Sutram Studio & Visual Document Scanner",
+                "title_hin": "नया आधुनिक सूत्रम स्टूडियो एवं डॉक्यूमेंट स्कैनर",
+                "desc": "Sutram Studio now opens natively inside HisabKitab (alongside existing Excel Studio) with a fast spreadsheet-style grid, department-scoped filtering, view-only protection for complex ledgers, column password masking, batch corrections, and built-in document/register scanning.",
+                "desc_hin": "सूत्रम स्टूडियो अब पहले के एक्सेल स्टूडियो के साथ ही नए और तेज़ स्प्रेडशीट ग्रिड में सीधे खुलता है, जिसमें विभाग-आधारित फ़िल्टर, जटिल मुख्य खातों की सुरक्षित व्यू-ओनली सुरक्षा, पासवर्ड कॉलम मास्किंग, बैच सुधार और डॉक्यूमेंट स्कैनर जैसी सुविधाएँ शामिल हैं।"
+            },
+            {
+                "type": "feature",
+                "module": "आइटम लेजर रिपोर्ट",
+                "title": "All Subitems Summary, Aawak & Jawak Under Parent Item",
+                "title_hin": "मुख्य आइटम के नीचे सभी सब-आइटम का सार व आवक-जावक विवरण",
+                "desc": "Clicking a subitem in the Item Ledger index continues to show its individual details, while clicking a main item now displays the item's own summary at the top along with a complete Subitems Summary (4 summary boxes + subitem table) and sorted Aawak/Jawak tables for all its subitems below across screen view, Excel, and PDF.",
+                "desc_hin": "आइटम लेजर की अनुक्रमणिका (Index) से किसी सब-आइटम पर क्लिक करने पर उसका व्यक्तिगत डेटा पहले की तरह अलग दिखता है, जबकि मुख्य आइटम पर क्लिक करने पर ऊपर आइटम का अपना विवरण तथा उसके नीचे सभी संबंधित सब-आइटम का सारांश (4 सार बॉक्स व सब-आइटम तालिका) एवं आवक-जावक विवरण क्रमबद्ध रूप से स्क्रीन, एक्सेल और पीडीएफ में एक साथ मिलता है।"
+            },
             {
                 "type": "improved",
                 "module": "बचत, लेजर व स्टोर स्टॉक रिपोर्ट",
@@ -37,6 +53,14 @@
                 "title_hin": "निमित्त एक्सेल इम्पोर्ट एवं एक्सपोर्ट कॉलम नाम सुधार",
                 "desc": "Fixed English name column heading mismatch between Nimitt export and import, allowing automatic column recognition during import.",
                 "desc_hin": "निमित्त एक्सपोर्ट और इम्पोर्ट के बीच अंग्रेजी नाम कॉलम हेडिंग के अंतर का समाधान, जिससे इम्पोर्ट के समय कॉलम अपने आप पहचाना जा सके।"
+            },
+            {
+                "type": "fix",
+                "module": "एक्सेल इम्पोर्ट",
+                "title": "PBK & General Excel Date Import Stability Fix",
+                "title_hin": "पीबीके एवं अन्य एक्सेल इम्पोर्ट में तारीख (Date) फॉर्मेट त्रुटि सुधार",
+                "desc": "Excel import now smoothly handles mixed, partial, or empty date values (such as birth dates or bhatti years) across formats without interrupting the verification process.",
+                "desc_hin": "एक्सेल इम्पोर्ट के समय जन्म तारीख या भट्ठी तारीख के विभिन्न, अधूरे अथवा खाली मानों को अब बिना किसी रुकावट के सुरक्षित रूप से पढ़ा व प्रोसेस किया जाता है।"
             }
         ]
     },

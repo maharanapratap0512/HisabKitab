@@ -17,12 +17,41 @@
     "target": "ES2022",
     "module": "es2020",
     "lib": [
-      "es2018",
+      "es2022",
       "dom"
     ],
     "useDefineForClassFields": false,
     "resolveJsonModule": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "paths": {
+      "@angular/*": [
+        "./node_modules/@angular/*"
+      ],
+      "primeng/*": [
+        "./node_modules/primeng/*"
+      ],
+      "rxjs": [
+        "./node_modules/rxjs"
+      ],
+      "rxjs/*": [
+        "./node_modules/rxjs/*"
+      ],
+      "xlsx": [
+        "./node_modules/xlsx"
+      ],
+      "ng-sutramui-excel": [
+        "../packages/ng-sutramui-excel/public-api.ts"
+      ],
+      "ng-sutramui-excel/*": [
+        "../packages/ng-sutramui-excel/*"
+      ],
+      "ng-sutramui-vision": [
+        "../packages/ng-sutramui-vision/public-api.ts"
+      ],
+      "ng-sutramui-vision/*": [
+        "../packages/ng-sutramui-vision/*"
+      ]
+    }
   },
   "angularCompilerOptions": {
     "enableI18nLegacyMessageIdFormat": false,

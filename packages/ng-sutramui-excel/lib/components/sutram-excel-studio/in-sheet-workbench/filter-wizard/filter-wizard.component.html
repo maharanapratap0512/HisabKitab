@@ -1,0 +1,323 @@
+<!-- filter-wizard.component.html -->
+<div class="smart-filter-engine" [class.dark-mode]="isDarkMode" [class.is-modal]="isModal">
+
+  <!-- 1. ACTION TOOLBAR WITH INLINE DIRECT SMART QUERY BOX -->
+  <div class="filter-engine-toolbar">
+    <!-- Left: Add Filter -->
+    <div class="toolbar-left-actions">
+      <button type="button"
+              class="btn-add-condition"
+              (click)="addRule()"
+              title="Add a new smart filter condition">
+        <i class="pi pi-plus"></i>
+        <span>Add Filter</span>
+      </button>
+    </div>
+
+    <!-- Center: Direct Always-Visible Smart Omni-Query Textbox -->
+    <div class="toolbar-smart-query-box">
+      <i class="pi pi-bolt query-ico" title="Smart Omni-Query"></i>
+      <input type="text"
+             class="p-inputtext toolbar-query-inp"
+             placeholder="Smart Query: @col val, >10, min..max, &quot;phrase&quot;..."
+             title="Type natural Omni-Query syntax (@item Fenugreek @qty >10) and press Enter"
+             [(ngModel)]="smartQueryText"
+             (keyup.enter)="syncFromRawQuery(smartQueryText); onApplyClick()" />
+      <button *ngIf="smartQueryText"
+              type="button"
+              class="btn-inline-icon btn-inline-clear"
+              (click)="smartQueryText = ''; onClearAllClick()"
+              title="Clear smart query">
+        <i class="pi pi-times"></i>
+      </button>
+      <button *ngIf="smartQueryText"
+              type="button"
+              class="btn-inline-icon btn-inline-sync"
+              (click)="syncFromRawQuery(smartQueryText)"
+              title="Parse Smart Query into visual rules">
+        <i class="pi pi-sync"></i>
+      </button>
+    </div>
+
+    <!-- Right: Admin Partitioning, Clear & Apply -->
+    <div class="toolbar-right-actions">
+      <button type="button"
+              class="btn-action-sec"
+              (click)="openDefaultFiltersModal.emit()"
+              title="Configure Superior Default Filters (Security & Row Partitioning)">
+        <i class="pi pi-shield text-warning"></i>
+        <span class="btn-text-desktop">Partitioning</span>
+      </button>
+
+      <button type="button"
+              class="btn-action-sec"
+              [disabled]="rules.length === 0 && !smartQueryText"
+              (click)="onClearAllClick()"
+              title="Clear all active filter conditions">
+        <i class="pi pi-filter-slash"></i>
+        <span>Clear ({{ rules.length }})</span>
+      </button>
+
+      <button type="button"
+              class="btn-action-primary"
+              (click)="onApplyClick()"
+              title="Apply active filters to sheet">
+        <i class="pi pi-check"></i>
+        <span>Apply Filters</span>
+      </button>
+
+      <button *ngIf="!isModal"
+              type="button"
+              class="btn-action-close"
+              (click)="close.emit()"
+              title="Close Filter Workbench">
+        <i class="pi pi-times"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- 1.2 QUICK FACETS DISCOVERY STRIP -->
+  <div class="toolbar-quick-facets" *ngIf="quickFacets.length > 0">
+    <span class="facets-lbl"><i class="pi pi-sparkles me-1"></i>Quick Discovery:</span>
+    <div class="facets-pills-scroll">
+      <button *ngFor="let facet of quickFacets"
+              type="button"
+              class="facet-pill"
+              [class.active]="facet.isActive"
+              (click)="toggleQuickFacet(facet)"
+              title="Toggle filter: {{ facet.label }} = {{ facet.display }}">
+        <span class="facet-col">{{ facet.label }}:</span>
+        <span class="facet-val">{{ facet.display }}</span>
+        <span class="facet-count">{{ facet.count }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 2. ACTIVE RULES CANVAS -->
+  <div class="active-rules-canvas" *ngIf="rules.length > 0">
+    <div class="rules-list">
+      <div *ngFor="let rule of rules; let i = index" class="rule-chip-row">
+
+        <!-- Connector: Where (1st rule) or And/Or Toggle (2nd+ rules) -->
+        <div class="rule-connector-wrap">
+          <span *ngIf="i === 0" class="connector-first">Where</span>
+          <button *ngIf="i > 0"
+                  type="button"
+                  class="connector-toggle-btn"
+                  (click)="toggleConnector(rule)"
+                  title="Click to toggle AND / OR">
+            {{ rule.connector | uppercase }}
+          </button>
+        </div>
+
+        <!-- Column Dropdown (Smart Automatic Type Inference) -->
+        <div class="rule-field-col">
+          <p-dropdown [options]="columnOptions"
+                      [(ngModel)]="rule.column"
+                      (onChange)="onRuleColumnChange(rule)"
+                      optionLabel="label"
+                      optionValue="value"
+                      [filter]="true"
+                      filterPlaceholder="Search columns..."
+                      appendTo="body"
+                      panelStyleClass="filter-wizard-dropdown-panel"
+                      styleClass="rule-dropdown col-dropdown">
+            <ng-template pTemplate="selectedItem">
+              <div class="dropdown-selected-inner">
+                <i class="pi" [ngClass]="getColumnIcon(rule.column)"></i>
+                <span class="rule-col-txt">{{ rule.label }}</span>
+              </div>
+            </ng-template>
+            <ng-template let-col pTemplate="item">
+              <div class="dropdown-item-inner">
+                <i class="pi" [ngClass]="col.icon"></i>
+                <span class="dropdown-item-lbl">{{ col.label }}</span>
+                <span class="col-type-tag">{{ col.type === 'reference' ? 'REF' : col.type }}</span>
+              </div>
+            </ng-template>
+          </p-dropdown>
+        </div>
+
+        <!-- Operator / Selection Dropdown (HIDDEN for Reference, Multi-Select & Boolean columns) -->
+        <div class="rule-field-op" *ngIf="rule.type !== 'reference' && rule.type !== 'boolean' && rule.operator !== 'in'">
+          <!-- Text Operators -->
+          <p-dropdown *ngIf="rule.type === 'text'"
+                      [options]="textOperators"
+                      [(ngModel)]="rule.operator"
+                      (onChange)="onRuleInputChange()"
+                      optionLabel="label"
+                      optionValue="value"
+                      appendTo="body"
+                      panelStyleClass="filter-wizard-dropdown-panel"
+                      styleClass="rule-dropdown op-dropdown">
+          </p-dropdown>
+
+          <!-- Number Operators -->
+          <p-dropdown *ngIf="rule.type === 'number'"
+                      [options]="numberOperators"
+                      [(ngModel)]="rule.operator"
+                      (onChange)="onRuleInputChange()"
+                      optionLabel="label"
+                      optionValue="value"
+                      appendTo="body"
+                      panelStyleClass="filter-wizard-dropdown-panel"
+                      styleClass="rule-dropdown op-dropdown">
+          </p-dropdown>
+
+          <!-- Date Operators (Presets) -->
+          <p-dropdown *ngIf="rule.type === 'date'"
+                      [options]="datePresets"
+                      [(ngModel)]="rule.datePreset"
+                      (onChange)="applyDatePreset(rule, rule.datePreset || 'this_month')"
+                      optionLabel="label"
+                      optionValue="value"
+                      appendTo="body"
+                      panelStyleClass="filter-wizard-dropdown-panel"
+                      styleClass="rule-dropdown op-dropdown">
+          </p-dropdown>
+        </div>
+
+        <!-- Smart Value Widget (Automatically Matched to Column Type) -->
+        <div class="rule-field-val">
+
+          <!-- A. REFERENCE (FOREIGN KEY) OR CHECKLIST MULTI-SELECT: ONLY COMPACT MULTI-SELECT DROPDOWN -->
+          <ng-container *ngIf="rule.type === 'reference' || rule.operator === 'in'">
+            <p-multiSelect
+              [options]="rule.options || []"
+              [(ngModel)]="rule.selectedValues"
+              (onChange)="onMultiSelectChange(rule)"
+              optionLabel="label"
+              optionValue="value"
+              [filter]="true"
+              filterBy="label"
+              [filterPlaceHolder]="'Search ' + rule.label + '...'"
+              [placeholder]="rule.isLoadingOptions ? 'Loading options...' : ('Select ' + rule.label + '...')"
+              [maxSelectedLabels]="3"
+              selectedItemsLabel="{0} selected"
+              display="chip"
+              appendTo="body"
+              panelStyleClass="filter-wizard-dropdown-panel"
+              styleClass="rule-multiselect">
+            </p-multiSelect>
+          </ng-container>
+
+          <!-- B. TEXT SMART PICKER -->
+          <ng-container *ngIf="rule.type === 'text' && rule.operator !== 'in'">
+            <div class="smart-val-picker-wrap">
+              <input type="text"
+                     pInputText
+                     class="p-inputtext-sm rule-val-input"
+                     placeholder="Type or pick value below..."
+                     [(ngModel)]="rule.value"
+                     (ngModelChange)="onRuleInputChange()"
+                     (keyup.enter)="onApplyClick()"
+                     [attr.list]="'dl_' + rule.id" />
+              <datalist [id]="'dl_' + rule.id" *ngIf="rule.options && rule.options.length > 0">
+                <option *ngFor="let opt of rule.options" [value]="opt.value">{{ opt.label }}</option>
+              </datalist>
+
+              <div class="live-suggestions-pills" *ngIf="rule.options && rule.options.length > 0 && !rule.value">
+                <span class="sugg-hint">Suggestions:</span>
+                <button *ngFor="let opt of rule.options | slice:0:4"
+                        type="button"
+                        class="sugg-pill"
+                        (click)="rule.value = opt.value; onRuleInputChange()">
+                  {{ opt.display || opt.value }} {{ opt.count ? '(' + opt.count + ')' : '' }}
+                </button>
+              </div>
+            </div>
+          </ng-container>
+
+          <!-- C. NUMBER SMART PICKER -->
+          <ng-container *ngIf="rule.type === 'number' && rule.operator !== 'in'">
+            <div *ngIf="rule.operator === 'range'" class="num-range-wrap">
+              <input type="number"
+                     pInputText
+                     class="p-inputtext-sm rule-val-input num-input"
+                     placeholder="Min"
+                     [(ngModel)]="rule.value"
+                     (ngModelChange)="onRuleInputChange()"
+                     (keyup.enter)="onApplyClick()" />
+              <span class="range-to-txt">to</span>
+              <input type="number"
+                     pInputText
+                     class="p-inputtext-sm rule-val-input num-input"
+                     placeholder="Max"
+                     [(ngModel)]="rule.valueSecondary"
+                     (ngModelChange)="onRuleInputChange()"
+                     (keyup.enter)="onApplyClick()" />
+            </div>
+
+            <div *ngIf="rule.operator !== 'range' && rule.operator !== 'not_zero'" class="num-single-wrap">
+              <input type="number"
+                     pInputText
+                     class="p-inputtext-sm rule-val-input"
+                     placeholder="Enter number..."
+                     [(ngModel)]="rule.value"
+                     (ngModelChange)="onRuleInputChange()"
+                     (keyup.enter)="onApplyClick()" />
+            </div>
+
+            <div *ngIf="rule.operator === 'not_zero'" class="num-preset-badge">
+              <i class="pi pi-check-circle text-success me-1"></i>Exclude 0 and empty cells
+            </div>
+          </ng-container>
+
+          <!-- D. DATE SMART PICKER (Range if Custom) -->
+          <ng-container *ngIf="rule.type === 'date' && rule.operator !== 'in'">
+            <div *ngIf="rule.datePreset === 'custom'" class="date-custom-wrap">
+              <input type="date"
+                     class="p-inputtext p-inputtext-sm date-input-sm"
+                     [(ngModel)]="rule.value"
+                     (change)="onRuleInputChange()"
+                     title="From Date" />
+              <span class="range-to-txt">to</span>
+              <input type="date"
+                     class="p-inputtext p-inputtext-sm date-input-sm"
+                     [(ngModel)]="rule.valueSecondary"
+                     (change)="onRuleInputChange()"
+                     title="To Date" />
+            </div>
+            <div *ngIf="rule.datePreset !== 'custom'" class="date-preset-active-badge">
+              <i class="pi pi-calendar me-1"></i>{{ rule.value }} <span class="range-to-txt">to</span> {{ rule.valueSecondary }}
+            </div>
+          </ng-container>
+
+          <!-- E. BOOLEAN PICKER -->
+          <ng-container *ngIf="rule.type === 'boolean' && rule.operator !== 'in'">
+            <p-dropdown [options]="booleanOptions"
+                        [(ngModel)]="rule.value"
+                        (onChange)="onRuleInputChange()"
+                        optionLabel="label"
+                        optionValue="value"
+                        placeholder="Select Yes / No..."
+                        appendTo="body"
+                        panelStyleClass="filter-wizard-dropdown-panel"
+                        styleClass="rule-dropdown">
+            </p-dropdown>
+          </ng-container>
+
+        </div>
+
+        <!-- Remove Rule Action -->
+        <div class="rule-field-del">
+          <button type="button"
+                  class="btn-delete-rule"
+                  (click)="removeRule(i)"
+                  title="Remove this rule">
+            <i class="pi pi-trash"></i>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. ZERO-STATE CLEAN BANNER (When no rules active) -->
+  <div class="zero-rules-banner" *ngIf="rules.length === 0">
+    <i class="pi pi-info-circle text-info me-2"></i>
+    <span>Click <strong>+ Add Filter</strong> to build smart rules, type directly in the <strong>Smart Query</strong> bar above, or click any <strong>Quick Discovery</strong> pill.</span>
+  </div>
+
+</div>
+

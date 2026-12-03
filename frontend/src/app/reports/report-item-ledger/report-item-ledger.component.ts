@@ -164,6 +164,10 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       let itemCats = this.getItemCategories(item);
       let itemMatches = itemCats.some((c: any) => c._id === categoryId);
 
+      if (itemMatches) {
+        matchingIds.push(`${item._id}:`);
+      }
+
       if (item.subitems && item.subitems.length > 0) {
         for (let sub of item.subitems) {
           let subCats = this.getSubitemCategories(sub, item);
@@ -172,13 +176,161 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
             matchingIds.push(`${item._id}:${sub._id}`);
           }
         }
+      }
+    }
+    return Array.from(new Set(matchingIds));
+  }
+
+  hasLedgerActivity(r: any): boolean {
+    if (!r || !r.overview) return false;
+    return (
+      Number(r.overview.past_bachat || 0) !== 0 ||
+      Number(r.overview.total_aawak || 0) !== 0 ||
+      Number(r.overview.total_jawak || 0) !== 0 ||
+      Number(r.overview.current_bachat || 0) !== 0
+    );
+  }
+
+  sortItemLedgerReports(reports: any[]): any[] {
+    return reports.sort((a: any, b: any) => {
+      let itemCmp = (a.item_hin || '').localeCompare((b.item_hin || ''), 'hi');
+      if (itemCmp !== 0) return itemCmp;
+      let aIsSub = a.subitem_id ? 1 : 0;
+      let bIsSub = b.subitem_id ? 1 : 0;
+      if (aIsSub !== bIsSub) return aIsSub - bIsSub;
+      return (a.subitem_hin || '').localeCompare((b.subitem_hin || ''), 'hi');
+    });
+  }
+
+  attachSubitemsToParents(reports: any[], allSubitemSource?: any[]): any[] {
+    const sourceForChildren = allSubitemSource || reports;
+    const childrenByItemId = new Map<number, any[]>();
+
+    for (let r of sourceForChildren) {
+      if (r.subitem_id) {
+        if (!childrenByItemId.has(r.item_id)) {
+          childrenByItemId.set(r.item_id, []);
+        }
+        childrenByItemId.get(r.item_id)!.push(r);
+      }
+    }
+
+    // Ensure every item_id present via subitems in THIS reports list has a parent report entry
+    const localItemIdsWithChildren = new Set<number>();
+    const existingParentItemIds = new Set<number>();
+    for (let r of reports) {
+      if (r.subitem_id) {
+        localItemIdsWithChildren.add(r.item_id);
       } else {
-        if (itemMatches) {
-          matchingIds.push(`${item._id}:`);
+        existingParentItemIds.add(r.item_id);
+      }
+    }
+
+    for (let itemId of localItemIdsWithChildren) {
+      if (!existingParentItemIds.has(itemId)) {
+        const firstChild = reports.find((r: any) => r.item_id === itemId && r.subitem_id);
+        const itemObj = this.items.find((i: any) => i._id === itemId);
+        reports.push({
+          item_id: itemId,
+          subitem_id: null,
+          item_hin: firstChild?.item_hin || itemObj?.item_hin || '',
+          item_eng: firstChild?.item_eng || itemObj?.item_eng || '',
+          subitem_hin: '',
+          subitem_eng: '',
+          unit_short: firstChild?.unit_short || itemObj?.unit_short || '',
+          isSyntheticParent: true,
+          overview: {
+            past_bachat: 0,
+            total_aawak: 0,
+            total_jawak: 0,
+            current_bachat: 0
+          },
+          aawaks: [],
+          jawaks: []
+        });
+        existingParentItemIds.add(itemId);
+      }
+    }
+
+    // Populate subitemReports, subitemSaar, combinedOverview, subitemAawaks, subitemJawaks on parent items
+    for (let r of reports) {
+      if (!r.subitem_id) {
+        const children = [...(childrenByItemId.get(r.item_id) || [])];
+        if (children.length > 0) {
+          children.sort((a: any, b: any) => (a.subitem_hin || '').localeCompare((b.subitem_hin || ''), 'hi'));
+
+          let subPast = 0, subAawak = 0, subJawak = 0, subBachat = 0;
+          const subitemAawaks: any[] = [];
+          const subitemJawaks: any[] = [];
+
+          for (let sub of children) {
+            subPast += Number(sub.overview?.past_bachat || 0);
+            subAawak += Number(sub.overview?.total_aawak || 0);
+            subJawak += Number(sub.overview?.total_jawak || 0);
+            subBachat += Number(sub.overview?.current_bachat || 0);
+
+            if (sub.aawaks && Array.isArray(sub.aawaks)) {
+              for (let a of sub.aawaks) {
+                if (a.lot_no === '-' && a.aawak_type_hin === 'शुरुआती स्टॉक') continue;
+                subitemAawaks.push({
+                  ...a,
+                  subitem_id: sub.subitem_id,
+                  subitem_hin: sub.subitem_hin,
+                  subitem_eng: sub.subitem_eng
+                });
+              }
+            }
+
+            if (sub.jawaks && Array.isArray(sub.jawaks)) {
+              for (let j of sub.jawaks) {
+                subitemJawaks.push({
+                  ...j,
+                  subitem_id: sub.subitem_id,
+                  subitem_hin: sub.subitem_hin,
+                  subitem_eng: sub.subitem_eng
+                });
+              }
+            }
+          }
+
+          subitemAawaks.sort((a: any, b: any) => {
+            let cmp = (a.subitem_hin || '').localeCompare((b.subitem_hin || ''), 'hi');
+            if (cmp !== 0) return cmp;
+            return (a.date || '').localeCompare(b.date || '');
+          });
+
+          subitemJawaks.sort((a: any, b: any) => {
+            let cmp = (a.subitem_hin || '').localeCompare((b.subitem_hin || ''), 'hi');
+            if (cmp !== 0) return cmp;
+            return (a.date || '').localeCompare(b.date || '');
+          });
+
+          r.subitemReports = children;
+          r.subitemSaar = {
+            past_bachat: subPast,
+            total_aawak: subAawak,
+            total_jawak: subJawak,
+            current_bachat: subBachat
+          };
+          r.combinedOverview = {
+            past_bachat: Number(r.overview?.past_bachat || 0) + subPast,
+            total_aawak: Number(r.overview?.total_aawak || 0) + subAawak,
+            total_jawak: Number(r.overview?.total_jawak || 0) + subJawak,
+            current_bachat: Number(r.overview?.current_bachat || 0) + subBachat
+          };
+          r.subitemAawaks = subitemAawaks;
+          r.subitemJawaks = subitemJawaks;
+        } else {
+          r.subitemReports = [];
+          r.subitemSaar = null;
+          r.combinedOverview = null;
+          r.subitemAawaks = [];
+          r.subitemJawaks = [];
         }
       }
     }
-    return matchingIds;
+
+    return this.sortItemLedgerReports(reports);
   }
 
   searchReports() {
@@ -198,6 +350,7 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       for (let cat of this.categories) {
         this.filterBody.item_subitem_ids.push(...this.getCategoryItems(cat._id));
       }
+      this.filterBody.item_subitem_ids = Array.from(new Set(this.filterBody.item_subitem_ids));
     }
 
     if (!this.filterBody.item_subitem_ids || this.filterBody.item_subitem_ids.length === 0) {
@@ -205,8 +358,22 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       return;
     }
 
+    // If user manually selected a parent item (`itemId:`), also include its subitems so parent item shows subitem tables
+    const expandedIds = new Set<string>(this.filterBody.item_subitem_ids);
+    for (let idStr of this.filterBody.item_subitem_ids) {
+      let parts = idStr.split(':');
+      if (!parts[1]) {
+        let itemObj = this.items.find((i: any) => i._id === Number(parts[0]));
+        if (itemObj && itemObj.subitems && itemObj.subitems.length > 0) {
+          for (let sub of itemObj.subitems) {
+            expandedIds.add(`${itemObj._id}:${sub._id}`);
+          }
+        }
+      }
+    }
+
     // Process ids to backend format
-    let itemSubitemParsed = this.filterBody.item_subitem_ids.map((idStr: string) => {
+    let itemSubitemParsed = Array.from(expandedIds).map((idStr: string) => {
       let parts = idStr.split(':');
       let i_id = Number(parts[0]);
       let s_id = parts[1] ? Number(parts[1]) : null;
@@ -240,11 +407,7 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
     this.http.put(this.api.getUrl('REPORT_ITEM_LEDGER') + this.auth.webUser.dept_id, body).subscribe((data: any) => {
       if (data.success) {
         // Filter out reports where all values are 0
-        this.reportData = data.data.filter((r: any) =>
-          r.overview.total_aawak !== 0 ||
-          r.overview.total_jawak !== 0 ||
-          r.overview.current_bachat !== 0
-        );
+        this.reportData = data.data.filter((r: any) => this.hasLedgerActivity(r));
 
         // Group reportData by category
         this.groupedReportData = [];
@@ -281,13 +444,9 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
           return idxA - idxB;
         });
 
-        // Sort reports inside each category group alphabetically by item/subitem name
+        // Attach subitems to parent items and sort Parent -> Subitems inside each category group
         for (let group of this.groupedReportData) {
-          group.reports.sort((a: any, b: any) => {
-            let nameA = (a.item_hin || '') + (a.subitem_hin ? ' ' + a.subitem_hin : '');
-            let nameB = (b.item_hin || '') + (b.subitem_hin ? ' ' + b.subitem_hin : '');
-            return nameA.localeCompare(nameB, 'hi');
-          });
+          group.reports = this.attachSubitemsToParents(group.reports, this.reportData);
         }
 
         if (this.reportData.length === 0) {
@@ -297,11 +456,14 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
         this.activeCategoryIndex = 0;
         this.activeReportIndex = 0;
         this.isLoader = false;
+      } else {
+        this.isLoader = false;
+        this.toastr.error(data.message || 'Failed to load Item Ledger report');
       }
     }, (err: any) => {
       console.log(err);
       this.isLoader = false;
-      this.toastr.error(err.message);
+      this.toastr.error(err.message || 'Failed to load Item Ledger report');
     });
   }
 
@@ -368,9 +530,7 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       try {
         let res: any = await this.http.put(this.api.getUrl('REPORT_ITEM_LEDGER') + this.auth.webUser.dept_id, body).toPromise();
         if (res && res.success) {
-          let validReports = res.data.filter((r: any) =>
-            r.overview.total_aawak !== 0 || r.overview.total_jawak !== 0 || r.overview.current_bachat !== 0 || r.overview.past_bachat !== 0
-          );
+          let validReports = res.data.filter((r: any) => this.hasLedgerActivity(r));
           if (validReports.length > 0) {
             allCategoryGroups.push({
               categoryObj: catObj,
@@ -381,6 +541,51 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       } catch (err) {
         console.error(`Error fetching category ${catName}`, err);
       }
+    }
+
+    // Deduplicated flat pool of all active reports across categories so parent items can link all subitems
+    const allReportsMap = new Map<string, any>();
+    for (let g of allCategoryGroups) {
+      for (let r of g.reports) {
+        const key = `${r.item_id}:${r.subitem_id || ''}`;
+        if (!allReportsMap.has(key)) {
+          allReportsMap.set(key, r);
+        }
+      }
+    }
+    const allReportsFlat = Array.from(allReportsMap.values());
+    const parentExistsAnywhere = new Set<number>(
+      allReportsFlat.filter((r: any) => !r.subitem_id).map((r: any) => r.item_id)
+    );
+
+    for (let g of allCategoryGroups) {
+      // Only synthesize a parent entry in a category if that item doesn't already have a parent entry in another category
+      // (or if this category actually owns the parent item)
+      const catId = g.categoryObj?._id;
+      for (let r of [...g.reports]) {
+        if (r.subitem_id && !parentExistsAnywhere.has(r.item_id)) {
+          const itemObj = this.items.find((i: any) => i._id === r.item_id);
+          const itemCats = this.getItemCategories(itemObj);
+          const ownsParent = itemCats.some((c: any) => c._id === catId) || itemCats.length === 0;
+          if (ownsParent) {
+            g.reports.push({
+              item_id: r.item_id,
+              subitem_id: null,
+              item_hin: r.item_hin || itemObj?.item_hin || '',
+              item_eng: r.item_eng || itemObj?.item_eng || '',
+              subitem_hin: '',
+              subitem_eng: '',
+              unit_short: r.unit_short || itemObj?.unit_short || '',
+              isSyntheticParent: true,
+              overview: { past_bachat: 0, total_aawak: 0, total_jawak: 0, current_bachat: 0 },
+              aawaks: [],
+              jawaks: []
+            });
+            parentExistsAnywhere.add(r.item_id);
+          }
+        }
+      }
+      g.reports = this.attachSubitemsToParents(g.reports, allReportsFlat);
     }
 
     return allCategoryGroups;
@@ -459,8 +664,9 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       let catAwk = g.reports.reduce((s: number, r: any) => s + Number(r.overview.total_aawak || 0), 0);
       let catJwk = g.reports.reduce((s: number, r: any) => s + Number(r.overview.total_jawak || 0), 0);
       let catBcht = g.reports.reduce((s: number, r: any) => s + Number(r.overview.current_bachat || 0), 0);
+      let realItemCount = g.reports.filter((r: any) => !r.isSyntheticParent).length;
 
-      grandTotals.items += g.reports.length;
+      grandTotals.items += realItemCount;
       grandTotals.past += catPast;
       grandTotals.aawak += catAwk;
       grandTotals.jawak += catJwk;
@@ -470,7 +676,7 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       row.values = [
         i + 1,
         '',
-        g.reports.length,
+        realItemCount,
         Math.round(catPast * 100) / 100,
         Math.round(catAwk * 100) / 100,
         Math.round(catJwk * 100) / 100,
@@ -515,11 +721,34 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       col.width = idx === 0 ? 8 : (idx === 1 ? 32 : 18);
     });
 
+    // Pre-calculate all item/subitem sheet names across categories so parent Saar tables can hyperlink across categories
+    const sheetNameByKey = new Map<string, string>();
+    for (let itemMap of categorySheetMap) {
+      let itemSheetNames: string[] = [];
+      for (let r of itemMap.g.reports) {
+        let itemName = r.item_hin + (r.subitem_hin ? ' (' + r.subitem_hin + ')' : '');
+        let baseSheetName = itemName.substring(0, 30).replace(/[\\*?:\[\]/]/g, '');
+        let itemSheetIdx = 1;
+        let finalItemSheetName = baseSheetName || 'Item';
+        while (usedSheetNames.has(finalItemSheetName)) {
+          finalItemSheetName = baseSheetName.substring(0, 26) + `_${itemSheetIdx++}`;
+        }
+        usedSheetNames.add(finalItemSheetName);
+        itemSheetNames.push(finalItemSheetName);
+        const key = `${r.item_id}:${r.subitem_id || ''}`;
+        if (!sheetNameByKey.has(key)) {
+          sheetNameByKey.set(key, finalItemSheetName);
+        }
+      }
+      (itemMap as any).itemSheetNames = itemSheetNames;
+    }
+
     // --- SHEETS 2+: Category Index Sheets & Item Detailed Sheets ---
     for (let itemMap of categorySheetMap) {
       let g = itemMap.g;
       let catName = itemMap.catName;
       let finalCatSheetName = itemMap.catSheetName;
+      let itemSheetNames: string[] = (itemMap as any).itemSheetNames;
 
       const catIndexSheet = workbook.addWorksheet(finalCatSheetName);
       catIndexSheet.mergeCells('A1:F1');
@@ -545,20 +774,13 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
 
       let cRow = 4;
       let catPastTotal = 0, catAwkTotal = 0, catJwkTotal = 0, catBchtTotal = 0;
-      let itemSheetNames: string[] = [];
 
       for (let i = 0; i < g.reports.length; i++) {
         let r = g.reports[i];
-        let itemName = r.item_hin + (r.subitem_hin ? ' (' + r.subitem_hin + ')' : '');
-
-        let baseSheetName = itemName.substring(0, 30).replace(/[\\*?:\[\]/]/g, '');
-        let itemSheetIdx = 1;
-        let finalItemSheetName = baseSheetName || 'Item';
-        while (usedSheetNames.has(finalItemSheetName)) {
-          finalItemSheetName = baseSheetName.substring(0, 26) + `_${itemSheetIdx++}`;
-        }
-        usedSheetNames.add(finalItemSheetName);
-        itemSheetNames.push(finalItemSheetName);
+        let displayName = r.subitem_hin
+          ? `   ↳ ${r.subitem_hin} (${r.item_hin})`
+          : (r.subitemReports?.length ? `${r.item_hin} [${r.subitemReports.length} Subitems]` : r.item_hin);
+        let finalItemSheetName = itemSheetNames[i];
 
         let pVal = Math.round(Number(r.overview.past_bachat || 0) * 100) / 100;
         let aVal = Math.round(Number(r.overview.total_aawak || 0) * 100) / 100;
@@ -582,8 +804,12 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
         ];
 
         let itemCell = catIndexSheet.getCell(`B${cRow}`);
-        itemCell.value = { text: itemName, hyperlink: `#'${finalItemSheetName}'!A1` };
-        itemCell.font = { color: { argb: 'FF2980B9' }, underline: true, bold: true };
+        itemCell.value = { text: displayName, hyperlink: `#'${finalItemSheetName}'!A1` };
+        itemCell.font = {
+          color: { argb: r.subitem_hin ? 'FF2980B9' : 'FF1F4E79' },
+          underline: true,
+          bold: !r.subitem_hin
+        };
 
         row.eachCell((c, cIdx) => {
           c.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
@@ -616,11 +842,8 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       });
 
       catIndexSheet.columns.forEach((col, i) => {
-        col.width = i === 0 ? 8 : (i === 1 ? 35 : (i === 2 ? 14 : 18));
+        col.width = i === 0 ? 8 : (i === 1 ? 42 : (i === 2 ? 14 : 18));
       });
-
-      // Save itemSheetNames on itemMap so item sheets can be generated after all category index sheets
-      (itemMap as any).itemSheetNames = itemSheetNames;
     }
 
     // --- SHEETS (K+1)+: Populate ALL Item Detailed Sheets after all index sheets ---
@@ -628,7 +851,7 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       let g = itemMap.g;
       let finalCatSheetName = itemMap.catSheetName;
       let itemSheetNames = (itemMap as any).itemSheetNames;
-      this.populateItemSheetsForWorkbook(workbook, g.reports, mmName, usedSheetNames, itemSheetNames, finalCatSheetName);
+      this.populateItemSheetsForWorkbook(workbook, g.reports, mmName, usedSheetNames, itemSheetNames, finalCatSheetName, sheetNameByKey);
     }
 
     const buffer = await workbook.xlsx.writeBuffer();
@@ -728,10 +951,9 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       try {
         let res: any = await this.http.put(this.api.getUrl('REPORT_ITEM_LEDGER') + this.auth.webUser.dept_id, body).toPromise();
         if (res && res.success) {
-          let validReports = res.data.filter((r: any) =>
-            r.overview.total_aawak !== 0 || r.overview.total_jawak !== 0 || r.overview.current_bachat !== 0
-          );
+          let validReports = res.data.filter((r: any) => this.hasLedgerActivity(r));
           if (validReports.length > 0) {
+            validReports = this.attachSubitemsToParents(validReports);
             let { buffer, title } = await this.buildExcelBuffer(validReports, catObj);
             zip.file(title + '.xlsx', buffer);
             count++;
@@ -779,20 +1001,58 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       c.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
     });
 
+    // Pre-calculate sheet names so Index rows and Parent Subitem Saar rows can hyperlink cleanly
+    const usedSheetNames = new Set<string>(['Index']);
+    const precalculatedSheetNames: string[] = [];
+    const sheetNameByKey = new Map<string, string>();
+    for (let r of reportsToExport) {
+      let itemName = r.item_hin + (r.subitem_hin ? ' (' + r.subitem_hin + ')' : '');
+      let baseSheetName = itemName.substring(0, 30).replace(/[\\*?:\[\]/]/g, '');
+      let itemSheetIdx = 1;
+      let finalItemSheetName = baseSheetName || 'Item';
+      while (usedSheetNames.has(finalItemSheetName)) {
+        finalItemSheetName = baseSheetName.substring(0, 26) + `_${itemSheetIdx++}`;
+      }
+      usedSheetNames.add(finalItemSheetName);
+      precalculatedSheetNames.push(finalItemSheetName);
+      sheetNameByKey.set(`${r.item_id}:${r.subitem_id || ''}`, finalItemSheetName);
+    }
+
     let indexRow = 4;
+    let catPastTotal = 0, catAwkTotal = 0, catJwkTotal = 0, catBchtTotal = 0;
     for (let i = 0; i < reportsToExport.length; i++) {
       let report = reportsToExport[i];
-      let itemName = report.item_hin + (report.subitem_hin ? ' (' + report.subitem_hin + ')' : '');
+      let displayName = report.subitem_hin
+        ? `   ↳ ${report.subitem_hin} (${report.item_hin})`
+        : (report.subitemReports?.length ? `${report.item_hin} [${report.subitemReports.length} Subitems]` : report.item_hin);
+      let pVal = Math.round(Number(report.overview.past_bachat || 0) * 100) / 100;
+      let aVal = Math.round(Number(report.overview.total_aawak || 0) * 100) / 100;
+      let jVal = Math.round(Number(report.overview.total_jawak || 0) * 100) / 100;
+      let bVal = Math.round(Number(report.overview.current_bachat || 0) * 100) / 100;
+
+      catPastTotal += pVal;
+      catAwkTotal += aVal;
+      catJwkTotal += jVal;
+      catBchtTotal += bVal;
+
       let row = indexSheet.getRow(indexRow);
       row.values = [
         i + 1,
-        itemName,
+        '',
         report.unit_short || '',
-        Math.round(Number(report.overview.past_bachat || 0) * 100) / 100,
-        Math.round(Number(report.overview.total_aawak || 0) * 100) / 100,
-        Math.round(Number(report.overview.total_jawak || 0) * 100) / 100,
-        Math.round(Number(report.overview.current_bachat || 0) * 100) / 100
+        pVal,
+        aVal,
+        jVal,
+        bVal
       ];
+      let itemCell = indexSheet.getCell(`B${indexRow}`);
+      itemCell.value = { text: displayName, hyperlink: `#'${precalculatedSheetNames[i]}'!A1` };
+      itemCell.font = {
+        color: { argb: report.subitem_hin ? 'FF2980B9' : 'FF1F4E79' },
+        underline: true,
+        bold: !report.subitem_hin
+      };
+
       row.eachCell((c, cIdx) => {
         c.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
         c.alignment = { vertical: 'middle', horizontal: cIdx <= 3 ? (cIdx === 1 || cIdx === 3 ? 'center' : 'left') : 'right' };
@@ -803,13 +1063,32 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       indexRow++;
     }
 
+    // Category Total Row on Index Sheet
+    indexSheet.getRow(indexRow).values = [
+      '*',
+      `${catName} Total`,
+      '',
+      Math.round(catPastTotal * 100) / 100,
+      Math.round(catAwkTotal * 100) / 100,
+      Math.round(catJwkTotal * 100) / 100,
+      Math.round(catBchtTotal * 100) / 100
+    ];
+    indexSheet.getRow(indexRow).font = { bold: true };
+    indexSheet.getRow(indexRow).eachCell((c, cIdx) => {
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAECEE' } };
+      c.border = { top: { style: 'double' }, left: { style: 'thin' }, bottom: { style: 'double' }, right: { style: 'thin' } };
+      c.alignment = { vertical: 'middle', horizontal: cIdx <= 3 ? (cIdx === 1 || cIdx === 3 ? 'center' : 'left') : 'right' };
+      if (cIdx >= 4) {
+        c.numFmt = '#,##0.00';
+      }
+    });
+
     indexSheet.columns.forEach((col, i) => {
-      col.width = i === 0 ? 8 : (i === 1 ? 40 : (i === 2 ? 14 : 18));
+      col.width = i === 0 ? 8 : (i === 1 ? 42 : (i === 2 ? 14 : 18));
     });
 
     // Process each item to create a separate sheet
-    const usedSheetNames = new Set<string>(['Index']);
-    this.populateItemSheetsForWorkbook(workbook, reportsToExport, mmName, usedSheetNames);
+    this.populateItemSheetsForWorkbook(workbook, reportsToExport, mmName, usedSheetNames, precalculatedSheetNames, 'Index', sheetNameByKey);
 
     const buffer = await workbook.xlsx.writeBuffer();
     let title = 'Item_Ledger_' + this.filterBody.from.name.replace(' ', '') + '_to_' + this.filterBody.to.name.replace(' ', '');
@@ -826,7 +1105,8 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
     mmName: string,
     usedSheetNames: Set<string>,
     precalculatedSheetNames?: string[],
-    backCatSheetName?: string
+    backCatSheetName?: string,
+    sheetNameByKey?: Map<string, string>
   ): void {
     for (let idx = 0; idx < reportsToExport.length; idx++) {
       let report = reportsToExport[idx];
@@ -1014,9 +1294,229 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
         currentRow++;
       }
 
+      // --- SUBITEMS SAAR + ALL SUBITEMS AAWAK & JAWAK (Only for Parent Item) ---
+      const hasSubitemsSection = !report.subitem_id && report.subitemReports && report.subitemReports.length > 0;
+      if (hasSubitemsSection) {
+        currentRow += 2;
+        worksheet.mergeCells(`A${currentRow}:K${currentRow}`);
+        let subBanner = worksheet.getCell(`A${currentRow}`);
+        subBanner.value = `=== सभी Subitems का सार एवं आवक/जावक (ALL SUBITEMS SAAR & DETAILS) — ${report.subitemReports.length} Subitems ===`;
+        subBanner.font = { bold: true, size: 12, color: { argb: 'FFFFFFFF' } };
+        subBanner.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } };
+        subBanner.alignment = { horizontal: 'center', vertical: 'middle' };
+        worksheet.getRow(currentRow).height = 26;
+        currentRow += 2;
+
+        // 4 Summary Boxes for All Subitems Total
+        if (report.subitemSaar) {
+          const boxHeaderRow = currentRow;
+          const boxValueRow = currentRow + 1;
+          worksheet.mergeCells(`A${boxHeaderRow}:B${boxHeaderRow}`);
+          worksheet.mergeCells(`A${boxValueRow}:B${boxValueRow}`);
+          worksheet.mergeCells(`C${boxHeaderRow}:E${boxHeaderRow}`);
+          worksheet.mergeCells(`C${boxValueRow}:E${boxValueRow}`);
+          worksheet.mergeCells(`F${boxHeaderRow}:H${boxHeaderRow}`);
+          worksheet.mergeCells(`F${boxValueRow}:H${boxValueRow}`);
+          worksheet.mergeCells(`I${boxHeaderRow}:K${boxHeaderRow}`);
+          worksheet.mergeCells(`I${boxValueRow}:K${boxValueRow}`);
+
+          worksheet.getCell(`A${boxHeaderRow}`).value = 'Subitems Past Bachat (पिछली बचत)';
+          worksheet.getCell(`A${boxValueRow}`).value = `${Number(report.subitemSaar.past_bachat || 0).toFixed(2).replace(/\.00$/, '')} ${report.unit_short}`;
+          worksheet.getCell(`C${boxHeaderRow}`).value = 'Subitems Total Aawak (कुल आवक)';
+          worksheet.getCell(`C${boxValueRow}`).value = `${Number(report.subitemSaar.total_aawak || 0).toFixed(2).replace(/\.00$/, '')} ${report.unit_short}`;
+          worksheet.getCell(`F${boxHeaderRow}`).value = 'Subitems Total Jawak (कुल जावक)';
+          worksheet.getCell(`F${boxValueRow}`).value = `${Number(report.subitemSaar.total_jawak || 0).toFixed(2).replace(/\.00$/, '')} ${report.unit_short}`;
+          worksheet.getCell(`I${boxHeaderRow}`).value = 'Subitems Current Bachat (वर्तमान बचत)';
+          worksheet.getCell(`I${boxValueRow}`).value = `${Number(report.subitemSaar.current_bachat || 0).toFixed(2).replace(/\.00$/, '')} ${report.unit_short}`;
+
+          const subBoxSpecs = [
+            { col: 'A', fill: 'FFE2E3E5', text: 'FF41464B' },
+            { col: 'C', fill: 'FFD4EDDA', text: 'FF0F5132' },
+            { col: 'F', fill: 'FFF8D7DA', text: 'FF842029' },
+            { col: 'I', fill: 'FFD1ECF1', text: 'FF055160' }
+          ];
+          subBoxSpecs.forEach(spec => {
+            const hCell = worksheet.getCell(`${spec.col}${boxHeaderRow}`);
+            const vCell = worksheet.getCell(`${spec.col}${boxValueRow}`);
+            hCell.font = { bold: true, size: 11, color: { argb: spec.text } };
+            hCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: spec.fill } };
+            hCell.alignment = { horizontal: 'center', vertical: 'middle' };
+            hCell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+
+            vCell.font = { bold: true, size: 13, color: { argb: spec.text } };
+            vCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: spec.fill } };
+            vCell.alignment = { horizontal: 'center', vertical: 'middle' };
+            vCell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+          });
+          worksheet.getRow(boxHeaderRow).height = 24;
+          worksheet.getRow(boxValueRow).height = 28;
+          currentRow += 3;
+        }
+
+        // Subitem-wise Saar Breakdown Table
+        worksheet.getCell(`A${currentRow}`).value = '--- SUBITEMS SAAR TABLE (उप-वस्तुवार सार) ---';
+        worksheet.getCell(`A${currentRow}`).font = { bold: true, color: { argb: 'FF1F4E79' } };
+        currentRow++;
+
+        const saarHeaders = ['No.', 'Subitem Name (उप-वस्तु)', 'Unit (इकाई)', 'Past Bachat (पिछला)', 'Total Aawak (आवक)', 'Total Jawak (जावक)', 'Current Bachat (वर्तमान)'];
+        worksheet.getRow(currentRow).values = saarHeaders;
+        worksheet.getRow(currentRow).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        worksheet.getRow(currentRow).eachCell(c => {
+          c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2C3E50' } };
+          c.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+          c.alignment = { horizontal: 'center', vertical: 'middle' };
+        });
+        currentRow++;
+
+        for (let sIdx = 0; sIdx < report.subitemReports.length; sIdx++) {
+          let sub = report.subitemReports[sIdx];
+          let subLabel = sub.subitem_hin + (sub.subitem_eng ? ` (${sub.subitem_eng})` : '');
+          let subSheetTarget = sheetNameByKey ? sheetNameByKey.get(`${sub.item_id}:${sub.subitem_id}`) : undefined;
+
+          let sRow = worksheet.getRow(currentRow);
+          sRow.values = [
+            sIdx + 1,
+            '',
+            sub.unit_short || '',
+            Math.round(Number(sub.overview.past_bachat || 0) * 100) / 100,
+            Math.round(Number(sub.overview.total_aawak || 0) * 100) / 100,
+            Math.round(Number(sub.overview.total_jawak || 0) * 100) / 100,
+            Math.round(Number(sub.overview.current_bachat || 0) * 100) / 100
+          ];
+
+          let subCell = worksheet.getCell(`B${currentRow}`);
+          if (subSheetTarget) {
+            subCell.value = { text: subLabel, hyperlink: `#'${subSheetTarget}'!A1` };
+            subCell.font = { color: { argb: 'FF2980B9' }, underline: true, bold: true };
+          } else {
+            subCell.value = subLabel;
+            subCell.font = { bold: true };
+          }
+
+          sRow.eachCell((c, cIdx) => {
+            c.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+            c.alignment = { vertical: 'middle', horizontal: cIdx <= 3 ? (cIdx === 1 || cIdx === 3 ? 'center' : 'left') : 'right' };
+            if (cIdx >= 4) c.numFmt = '#,##0.00';
+          });
+          currentRow++;
+        }
+
+        if (report.subitemSaar) {
+          let subTotRow = worksheet.getRow(currentRow);
+          subTotRow.values = [
+            '*',
+            'Subitems Total (सभी Subitems का योग)',
+            '',
+            Math.round(Number(report.subitemSaar.past_bachat || 0) * 100) / 100,
+            Math.round(Number(report.subitemSaar.total_aawak || 0) * 100) / 100,
+            Math.round(Number(report.subitemSaar.total_jawak || 0) * 100) / 100,
+            Math.round(Number(report.subitemSaar.current_bachat || 0) * 100) / 100
+          ];
+          subTotRow.font = { bold: true };
+          subTotRow.eachCell((c, cIdx) => {
+            c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+            c.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+            c.alignment = { vertical: 'middle', horizontal: cIdx <= 3 ? (cIdx === 1 || cIdx === 3 ? 'center' : 'left') : 'right' };
+            if (cIdx >= 4) c.numFmt = '#,##0.00';
+          });
+          currentRow++;
+        }
+
+        if (report.combinedOverview) {
+          let grandRow = worksheet.getRow(currentRow);
+          grandRow.values = [
+            '**',
+            'Grand Total (Item + All Subitems)',
+            '',
+            Math.round(Number(report.combinedOverview.past_bachat || 0) * 100) / 100,
+            Math.round(Number(report.combinedOverview.total_aawak || 0) * 100) / 100,
+            Math.round(Number(report.combinedOverview.total_jawak || 0) * 100) / 100,
+            Math.round(Number(report.combinedOverview.current_bachat || 0) * 100) / 100
+          ];
+          grandRow.font = { bold: true };
+          grandRow.eachCell((c, cIdx) => {
+            c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAECEE' } };
+            c.border = { top: { style: 'double' }, left: { style: 'thin' }, bottom: { style: 'double' }, right: { style: 'thin' } };
+            c.alignment = { vertical: 'middle', horizontal: cIdx <= 3 ? (cIdx === 1 || cIdx === 3 ? 'center' : 'left') : 'right' };
+            if (cIdx >= 4) c.numFmt = '#,##0.00';
+          });
+          currentRow++;
+        }
+
+        currentRow += 2;
+
+        // Consolidated Subitems Aawak Entries (Sorted by Subitem)
+        worksheet.getCell(`A${currentRow}`).value = '--- SUBITEMS AAWAK ENTRIES (सभी Subitems की आवक) ---';
+        worksheet.getCell(`A${currentRow}`).font = { bold: true, color: { argb: 'FF0F5132' } };
+        currentRow++;
+
+        const subAawakHeaders = ['उप-वस्तु (Subitem)', 'तारीख', 'लॉट नं.', 'कहाँ से आया', 'किसने दिया', 'कन्डिशन', 'क्वानटिटी', 'यूनिट', 'रेट', 'अमाउंट', 'आवक टाइप', 'डिस्क्रिप्शन'];
+        worksheet.getRow(currentRow).values = subAawakHeaders;
+        worksheet.getRow(currentRow).font = { bold: true, color: { argb: 'FF0F5132' } };
+        worksheet.getRow(currentRow).eachCell(c => c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD4EDDA' } });
+        currentRow++;
+
+        if (report.subitemAawaks && report.subitemAawaks.length > 0) {
+          for (let a of report.subitemAawaks) {
+            let row = worksheet.getRow(currentRow);
+            row.values = [
+              a.subitem_hin || '', formatDate(a.date), a.lot_no, a.aawak_mm_hin, (a.roll_no ? a.roll_no + ' ' : '') + (a.pbk_hin ? a.pbk_hin : ''),
+              a.condition_hin, getNumericValue(a.qty), a.unit_short, getNumericValue(a.rate), getNumericValue(a.actual_amt), a.aawak_type_hin, a.description
+            ];
+            row.eachCell((c, cIdx) => {
+              if (cIdx === 7 || cIdx === 9 || cIdx === 10) {
+                c.numFmt = '#,##0.00';
+                c.alignment = { horizontal: 'right', vertical: 'middle' };
+              }
+            });
+            currentRow++;
+          }
+        } else {
+          worksheet.getCell(`A${currentRow}`).value = 'No Subitem Aawak entries';
+          currentRow++;
+        }
+
+        currentRow += 2;
+
+        // Consolidated Subitems Jawak Entries (Sorted by Subitem)
+        worksheet.getCell(`A${currentRow}`).value = '--- SUBITEMS JAWAK ENTRIES (सभी Subitems की जावक) ---';
+        worksheet.getCell(`A${currentRow}`).font = { bold: true, color: { argb: 'FF842029' } };
+        currentRow++;
+
+        const subJawakHeaders = ['उप-वस्तु (Subitem)', 'तारीख', 'लॉट नं.', 'कहाँ भेजा', 'किसको दिया', 'कन्डिशन', 'क्वानटिटी', 'यूनिट', 'रेट', 'अमाउंट', 'जावक टाइप', 'डिस्क्रिप्शन'];
+        worksheet.getRow(currentRow).values = subJawakHeaders;
+        worksheet.getRow(currentRow).font = { bold: true, color: { argb: 'FF842029' } };
+        worksheet.getRow(currentRow).eachCell(c => c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8D7DA' } });
+        currentRow++;
+
+        if (report.subitemJawaks && report.subitemJawaks.length > 0) {
+          for (let j of report.subitemJawaks) {
+            let row = worksheet.getRow(currentRow);
+            row.values = [
+              j.subitem_hin || '', formatDate(j.date), j.lot_no, j.jawak_mm_hin, (j.roll_no ? j.roll_no + ' ' : '') + (j.pbk_hin ? j.pbk_hin : ''),
+              j.condition_hin, getNumericValue(j.qty), j.unit_short, getNumericValue(j.rate), getNumericValue(j.actual_amt), j.jawak_type_hin, j.description
+            ];
+            row.eachCell((c, cIdx) => {
+              if (cIdx === 7 || cIdx === 9 || cIdx === 10) {
+                c.numFmt = '#,##0.00';
+                c.alignment = { horizontal: 'right', vertical: 'middle' };
+              }
+            });
+            currentRow++;
+          }
+        } else {
+          worksheet.getCell(`A${currentRow}`).value = 'No Subitem Jawak entries';
+          currentRow++;
+        }
+      }
+
       // Set column widths
       worksheet.columns.forEach((col, i) => {
-        col.width = i === 0 ? 15 : (i === 10 ? 40 : 18);
+        if (hasSubitemsSection) {
+          col.width = i === 0 ? 22 : (i === 1 ? 26 : (i === 11 ? 36 : 16));
+        } else {
+          col.width = i === 0 ? 15 : (i === 10 ? 40 : 18);
+        }
       });
     }
   }
@@ -1098,9 +1598,7 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
       try {
         let res: any = await this.http.put(this.api.getUrl('REPORT_ITEM_LEDGER') + this.auth.webUser.dept_id, body).toPromise();
         if (res && res.success) {
-          let validReports = res.data.filter((r: any) =>
-            r.overview.total_aawak !== 0 || r.overview.total_jawak !== 0 || r.overview.current_bachat !== 0
-          );
+          let validReports = res.data.filter((r: any) => this.hasLedgerActivity(r));
           if (validReports.length > 0) {
             this.isLoader = true;
             this.loadingStatus = `Exporting PDF for ${catObj.category_hin}... (${i + 1}/${validCategories.length})`;
@@ -1171,6 +1669,27 @@ export class ReportItemLedgerComponent implements OnInit, OnDestroy {
 
   setActiveReport(index: number) {
     this.activeReportIndex = index;
+  }
+
+  jumpToSubitemReport(itemId: number, subitemId: number) {
+    const activeGroup = this.groupedReportData[this.activeCategoryIndex];
+    if (activeGroup && activeGroup.reports) {
+      const localIdx = activeGroup.reports.findIndex((r: any) => r.item_id === itemId && r.subitem_id === subitemId);
+      if (localIdx !== -1) {
+        this.activeReportIndex = localIdx;
+        this.gs.smoothScrollTo('#itemLedgerCardTop', -20, 500);
+        return;
+      }
+    }
+    for (let cIdx = 0; cIdx < this.groupedReportData.length; cIdx++) {
+      const rIdx = this.groupedReportData[cIdx].reports.findIndex((r: any) => r.item_id === itemId && r.subitem_id === subitemId);
+      if (rIdx !== -1) {
+        this.activeCategoryIndex = cIdx;
+        this.activeReportIndex = rIdx;
+        this.gs.smoothScrollTo('#itemLedgerCardTop', -20, 500);
+        return;
+      }
+    }
   }
 
   setDimension(dim: 'item' | 'pbk' | 'mm') {

@@ -1,5 +1,13 @@
 const { version } = require('os');
 let path = require('path');
+const Module = require('module');
+const backendNodeModules = path.resolve(__dirname, '../../node_modules');
+if (!Module.globalPaths.includes(backendNodeModules)) {
+  process.env.NODE_PATH = process.env.NODE_PATH
+    ? `${backendNodeModules}${path.delimiter}${process.env.NODE_PATH}`
+    : backendNodeModules;
+  Module._initPaths();
+}
 const { Sutram } = require('sutramcore');
 const { SutramEngine } = require('sutramengine');
 
@@ -2994,9 +3002,13 @@ const sutramDB = new Sutram({
 // Instantiate SutramEngine using Pattern 1 (reusing sutramDB)
 const sutramEngine = new SutramEngine({
   sutram: sutramDB
-}).init();
+});
 
-module.exports = { dbModal, dbmodal, sutramDB, sutramEngine }
+const sutramEngineReady = sutramEngine.init().catch(err => {
+  console.error('[HisabKitab] SutramEngine init error:', err);
+});
+
+module.exports = { dbModal, dbmodal, sutramDB, sutramEngine, sutramEngineReady }
 
 
 
