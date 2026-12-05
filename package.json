@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "sutram:pull": "bash scripts/pull-sutram.sh",
+    "build:win": "bash scripts/build-win-update.sh",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "author": "",

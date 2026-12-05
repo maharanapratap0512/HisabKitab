@@ -2799,11 +2799,23 @@ class dbModal {
       create_idx_staging_dept: `CREATE INDEX IF NOT EXISTS idx_staging_dept ON excel_import_staging(dept_id);`
     },
     // Version 41
-    // Recreate mm table with clean canonical 18-column schema and drop obsolete subitems view
+    // Recreate mm table with clean canonical 18-column schema and drop obsolete subitems view (column-aware, lossless)
     {
       drop_subitems_view: `DROP VIEW IF EXISTS subitems;`,
-      drop_mm_backup_prev: `DROP TABLE IF EXISTS mm_backup;`,
-      rename_mm_to_backup: `ALTER TABLE mm RENAME TO mm_backup;`,
+      prepare_mm_backup: (db) => {
+        const hasMm = !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='mm'`).get();
+        const hasBackup = !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='mm_backup'`).get();
+        const mmCount = hasMm ? db.prepare(`SELECT COUNT(*) as c FROM mm`).get().c : 0;
+        const backupCount = hasBackup ? db.prepare(`SELECT COUNT(*) as c FROM mm_backup`).get().c : 0;
+
+        if (hasBackup && backupCount > 0 && mmCount === 0) {
+          // Recover from an interrupted migration: keep populated mm_backup and drop empty mm
+          if (hasMm) db.prepare(`DROP TABLE mm;`).run();
+          return;
+        }
+        if (hasBackup) db.prepare(`DROP TABLE mm_backup;`).run();
+        if (hasMm) db.prepare(`ALTER TABLE mm RENAME TO mm_backup;`).run();
+      },
       create_clean_mm: `CREATE TABLE mm(
         _id integer UNIQUE primary key AUTOINCREMENT,
         mm_hin varchar(100) not null,
@@ -2826,16 +2838,44 @@ class dbModal {
         unique(mm_eng, dept_id),
         unique(mm_hin, dept_id)
       );`,
-      copy_data_to_mm: `INSERT INTO mm (
-          _id, mm_hin, mm_eng, mm_roman, mm_code, mm_type, dept_id, state_id, parent_mm_id, 
-          opening_date, mm_closed, nimitt_id, verify, active, restrict_month, restrict_year, 
-          created_at, updated_at
-        ) 
-        SELECT 
-          _id, mm_hin, mm_eng, mm_roman, mm_code, mm_type, dept_id, state_id, parent_mm_id, 
-          opening_date, mm_closed, nimitt_id, verify, active, restrict_month, restrict_year, 
-          created_at, updated_at 
-        FROM mm_backup;`,
+      copy_data_to_mm: (db) => {
+        const backupCols = new Set(
+          db.prepare(`PRAGMA table_info(mm_backup)`).all().map(c => c.name)
+        );
+        const colMappings = [
+          ['_id', '_id'],
+          ['mm_hin', 'mm_hin'],
+          ['mm_eng', 'NULL'],
+          ['mm_roman', 'NULL'],
+          ['mm_code', 'NULL'],
+          ['mm_type', 'NULL'],
+          ['dept_id', 'NULL'],
+          ['state_id', 'state_id'],
+          ['parent_mm_id', 'NULL'],
+          ['opening_date', 'NULL'],
+          ['mm_closed', 'NULL'],
+          ['nimitt_id', 'NULL'],
+          ['verify', '0'],
+          ['active', '1'],
+          ['restrict_month', 'NULL'],
+          ['restrict_year', 'NULL'],
+          ['created_at', `datetime('now', 'localtime')`],
+          ['updated_at', `datetime('now', 'localtime')`],
+        ];
+        const targetCols = colMappings.map(([col]) => col).join(', ');
+        const selectExprs = colMappings
+          .map(([col, fallback]) => (backupCols.has(col) ? col : fallback))
+          .join(', ');
+        const copySql = `INSERT INTO mm (${targetCols}) SELECT ${selectExprs} FROM mm_backup;`;
+        console.log(copySql);
+        db.prepare(copySql).run();
+
+        const srcCount = db.prepare(`SELECT COUNT(*) as c FROM mm_backup`).get().c;
+        const dstCount = db.prepare(`SELECT COUNT(*) as c FROM mm`).get().c;
+        if (srcCount !== dstCount) {
+          throw new Error(`mm migration row count mismatch: backup=${srcCount}, mm=${dstCount}`);
+        }
+      },
       drop_mm_backup: `DROP TABLE IF EXISTS mm_backup;`
     }
   ];
@@ -2934,9 +2974,15 @@ class dbModal {
               //loop through all queries exists in migration           
               // need to change for...of to for...in.
               for (let query of Object.keys(migrationQueries)) {
-                console.log(migrationQueries[query]);
-                //executing individual query.
-                this.db.prepare(migrationQueries[query]).run();
+                const step = migrationQueries[query];
+                if (typeof step === 'function') {
+                  console.log('[migration]', query);
+                  step(this.db);
+                } else {
+                  console.log(step);
+                  //executing individual query.
+                  this.db.prepare(step).run();
+                }
               }
               console.log("updating database ... ");
             }
@@ -2950,6 +2996,7 @@ class dbModal {
         }
         catch (err) {
           console.log(err);
+          throw err;
         }
 
       });

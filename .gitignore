@@ -1,6 +1,10 @@
 # software zip
 /HisabKitab.7z
 /Archive.zip
+/*.7z
+
+# windows native prebuilds
+/win-prebuilds/
 
 # dependencies
 /node_modules
